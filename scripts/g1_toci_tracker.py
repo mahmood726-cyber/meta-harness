@@ -322,7 +322,7 @@ def main():
     bad = gt.scope_citation_violations(d)
     if bad:
         raise SystemExit("REFUSED (scope citation): " + "; ".join(bad))
-    open(OUT, "w", encoding="utf-8", newline="\n").write(json.dumps(d, indent=1, ensure_ascii=False) + "\n")
+    gt.write_tracker(OUT, d)
     s = d["same_trials"]
     print(f"k matched {d['k_matched']} of {d['N_comparator_trials']} | routes {d['routes']} | same trials k={s['k']}: "
           f"ours {s['ours']} vs REACT {s['theirs']} -> {s['verdict']}")

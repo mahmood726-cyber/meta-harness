@@ -37,7 +37,9 @@ def cited_comment_pmids():
     by = {str(v.get("id")): v for v in mem.values()}
     out = set()
     d = os.path.join(ROOT, "outputs", "k_gap", "g1")
-    for f in os.listdir(d):
+    for f in sorted(os.listdir(d)):
+        if not f.endswith(".json"):
+            continue  # a transient <topic>.json.lock or .tmp from a writer is not a tracker
         for x in json.load(open(os.path.join(d, f), encoding="utf-8")).get("trials") or []:
             p = str(((x.get("seeded_funnel") or {}).get("pmid")) or "")
             if p and is_comment(by.get(p)):

@@ -259,6 +259,13 @@ def limb_fixstate():
     return PASS, _append_target(target_line, f"registry/fixes.json object store, generated views, and transitions pass ({detail})")
 
 
+def limb_tracker_ratchet():
+    from harness import tracker_ratchet
+    ok, reasons = tracker_ratchet.check(ROOT)
+    verdict = PASS if ok else (NOEXEC if any(r.startswith(NOEXEC) for r in reasons) else REFUSED)
+    return verdict, "\n".join(reasons)
+
+
 def limb_honest_ratchet():
     paths = ["docs/index.html", "docs/ratchet_acknowledgements.json", *_target_review_pages()]
     target_line, err = _target("verify_all.limb_honest_ratchet", paths)
@@ -333,6 +340,7 @@ LIMBS = [
     ("search completeness (search_v2 measurement current; every state explicit; no zero from an exit code)", limb_search_completeness),
     ("fix-state discipline (registry/fixes.json)", limb_fixstate),
     ("honest-state ratchet (no page may get quieter)", limb_honest_ratchet),
+    ("G1 tracker membership ratchet (main / HEAD / worktree)", limb_tracker_ratchet),
     ("gate scorecard (every gate accounted for)", limb_gate_scorecard),
     ("gate gaps table (sealed what-it-would-not-stop rows)", limb_gate_gaps),
 ]

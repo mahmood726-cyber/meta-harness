@@ -4379,6 +4379,11 @@ def canonical(out):
             "topics": topics}
 
 
+def write_tracker(path, record, default=None):
+    from harness.tracker_ratchet import write_tracker as guarded_write
+    guarded_write(path, record, ROOT, default=default)
+
+
 def main(argv):
     if argv and argv != ["--table"]:
         T = _j(os.path.join(OUT, "k_gap_table.json"))
@@ -4388,10 +4393,7 @@ def main(argv):
             o = topic(s, T)
             # ATOMIC: a concurrent reader (another process building the table) must never see a truncated file
             p = os.path.join(G1_DIR, f"{s}.json")
-            tmp = f"{p}.{os.getpid()}.tmp"
-            with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
-                json.dump(o, fh, indent=1, ensure_ascii=False)
-            os.replace(tmp, p)
+            write_tracker(p, o)
     if "--no-table" in argv:
         return
     print("\n".join(table()[:4 + len(os.listdir(G1_DIR))]))

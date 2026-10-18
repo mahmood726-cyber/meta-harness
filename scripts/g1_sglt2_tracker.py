@@ -206,7 +206,7 @@ def build():
 def main():
     o = build()
     p = os.path.join(gt.G1_DIR, SLUG + ".json")
-    open(p, "w", encoding="utf-8", newline="\n").write(json.dumps(o, indent=1, ensure_ascii=False, default=str) + "\n")
+    gt.write_tracker(p, o, default=str)
     print("k matched", o["k_matched"], "of", o["N_eligible"], "eligible (N", o["N_comparator_trials"], ") named",
           [(d["trial"], d["kind"], d.get("rule_id")) for d in o["named_differences"]], "open", o["open_gaps"])
     print("per trial", o["per_trial_agreement"])

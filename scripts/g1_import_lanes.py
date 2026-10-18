@@ -293,10 +293,7 @@ def main(argv):
         if "g1_status" in o and o["g1_status"].get("state") != "SCHEMA_INCOMPLETE":
             o["g1_status"] = gt.g1_status(o)
         p = os.path.join(gt.G1_DIR, f"{slug}.json")
-        tmp = f"{p}.{os.getpid()}.tmp"
-        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
-            json.dump(o, fh, indent=1, ensure_ascii=False)
-        os.replace(tmp, p)
+        gt.write_tracker(p, o)
         print(slug, "<-", src["branch"], src["commit"][:9], o["k_matched"], "of", o.get("N_eligible"),
               o["routes"], o["g1_status"]["state"], o["g1_status"].get("unmet"))
 
