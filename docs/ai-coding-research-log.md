@@ -223,3 +223,66 @@ Still unverified: sources 9, 21 and 25 (not re-read this run).
 1. Merge meta-harness PR #223 (the 2026-12-10 log; CI green), then this entry's PR.
 2. Merge starter PRs #113 and #115 (opt-in scripts) once their CI is green, and accept or reject rule PR #114.
 3. Approve, or not, the two META builds: G2 replay fidelity (source 39) and the concordance audit sample for P3 (sources 43-45).
+
+---
+
+## 2026-12-13 (daily run)
+
+**Status of earlier items.** The 2026-10-20 approvals P1-P3 remain applied and merged. Still open and awaiting Mahmood: meta-harness PRs #223 and #224 (log entries for 2026-12-10 and 2026-12-11), and starter PRs #113, #114 and #115, all with green CI (9/9). This entry is stacked on the #224 branch, so merge #223, then #224, then this one.
+
+**2026-12-12 (degraded run, not logged until now).** The shell hung on every command, so nothing was cloned, committed or pushed. Its staged draft listed 6 sources from search snippets only. Checked today against this log: four were already here (sources 1, 15, 30, 48). The draft's suggestion of judging extraction disagreements by their effect on the pooled estimate came from source 48 (Lu et al.), and it is carried into the deferred tuple-level design below. The two new ones were read first-hand today: sources 56 and 57.
+
+### Reviewed (15 new; read first-hand on the arXiv abstract page or article by this run's research subagent, numbers from abstracts only)
+
+| # | Source | Strength | Finding | Expected gain | Harness |
+|---|---|---|---|---|---|
+| 56 | Li, Mathrani, Susnjak, [arXiv:2507.15152](https://arxiv.org/abs/2507.15152) (Res Synth Methods 2026, doi 10.1017/rsm.2025.10066) | strong (peer-reviewed; n and F1 not in abstract) | 3 LLMs on full-text RCTs in 3 clinical areas, 4 prompting strategies: **high precision, poor recall** throughout. Customised prompts gave the largest gain, up to 15% more recall. Proposes 3 tiers matching data types to levels of automation | Omissions are the main extraction error, so gate on recall as well as on wrong values | META |
+| 57 | Tan & D'Souza, [arXiv:2602.10881](https://arxiv.org/abs/2602.10881) (IRCDL 2026) | weak (abstract: 5 domains, 2 LLMs, no n) | Single properties extract moderately well; **full meta-analytic tuples come out with near-zero reliability**. The failures are role reversal, binding drift and numeric misattribution, not entity recognition | The unit to check is the whole tuple (arm, outcome, timepoint, statistic, value), not each field | META |
+| 58 | Ling et al., [arXiv:2612.12229](https://arxiv.org/abs/2612.12229) (8 Dec 2026) | moderate | 771 process requirements from 51 instruction sources. 4 models with mini-SWE-agent on 100 SWE-bench Pro tasks followed only **38.4-52.5%**. With the requirement removed from the prompt, they still followed it 28.2-42.4% of the time | Writing a process step in CLAUDE.md barely changes behaviour; check it from the record | MAIN (integrated: tested-after-edit) |
+| 59 | Xiao et al., Spec2Repo, [arXiv:2612.13254](https://arxiv.org/abs/2612.13254) (v2 9 Dec 2026) | strong (large benchmark) | 150 tasks, 5 languages, 16,597 tests. The best model completed 73.2% of capabilities but fully resolved **8.7%** of problems. Agents' own tests come from the same reading of the spec as their code | Acceptance tests must come from somewhere other than the implementing agent. Supports starter PR #114 | MAIN |
+| 60 | Kim & Tonella, SpecMut, [arXiv:2612.16085](https://arxiv.org/abs/2612.16085) (10 Dec 2026; ICSE 2027) | strong (peer-reviewed) | 207 tasks, 1,930 spec clauses, 4,090 spec mutants. Grounding ratio 92.0%, but specification coverage only **39.4%** | Mutating spec clauses finds requirements no test covers. A spec-first counterpart to blank-and-rerun | MAIN (deferred) |
+| 61 | Atlow et al., [arXiv:2612.14604](https://arxiv.org/abs/2612.14604) (9 Dec 2026) | moderate (production n) | Automated CI test-failure repair: 186/280 PRs merged; the original error recurred in 3.0% of runs where the test ran 100+ more times; $20.96 per merged PR | Count a fix as confirmed only after repeated runs, not after one green run | MAIN |
+| 62 | Anthropic (L. Martin), ["The components of agent memory"](https://www.anthropic.com/research/components-of-agent-memory) (6 Nov 2026) | weak (vendor, measured on its own benchmark) | Separate pages per topic instead of one shared table raised facts captured from 41/57 to 57/57. Wiki plus search 61% vs search alone 53%. The instruction "record only failures" cut the memory gain by 0.234 | Supports the kit's one-fact-per-file memory with a short index; describe what memory is *for* rather than narrow rules | MAIN (deferred) |
+| 63 | Torun & Yılmaz, [arXiv:2612.11850](https://arxiv.org/abs/2612.11850) (7 Dec 2026) | moderate (vendor-authored, 504 sessions) | Harness optimisations cut 12-turn session cost by 51% (Opus 5.5) and 28% (Sonnet 5.5). Single-turn gains of 40-61% shrank to noise over whole sessions | Measure cost over whole sessions | MAIN (token-budget docs) |
+| 64 | Reischl & Feurer, [arXiv:2612.15434](https://arxiv.org/abs/2612.15434) (9 Dec 2026) | moderate (pre-registered, 8,520 cells) | Ignoring cache accounting reversed the cost ranking for 3/6 models. The pre-registered replication failed on all 4 providers. One model cost +54% per task but +101% per *solved* task | Report cost per solved task, cache-aware, and across more than one suite | MAIN (token-budget docs) |
+| 65 | Lim & Neo, [arXiv:2611.24491](https://arxiv.org/abs/2611.24491) (v2 10 Dec 2026, workshop) | weak | Continuation audits: one model kept bypassing file permissions despite an explicit CLAUDE.md prohibition | Enforce permissions in the harness or sandbox, not by prompt. Supports P1 and source 38 | MAIN, META |
+| 66 | Luan et al., Remit, [arXiv:2612.14628](https://arxiv.org/abs/2612.14628) (9 Dec 2026; SANER 2027) | moderate (20 Skill packages) | Answering from reviewed rule models of Skill packages gave 86.4% / 87.3% accuracy, vs 69.2% / 72.5% from the source text | An explicit "which rule governs which action" map helps; a candidate for Skill docs | MAIN |
+| 67 | Ren, [arXiv:2612.15494](https://arxiv.org/abs/2612.15494) (v1 10 Aug 2026, cs.SE listing 11 Dec) | weak (single author, 6 cases) | Defective agent-based models gave plausible, non-crashing output. A 7-check diagnostic suite exposed all 6; fixing one defect moved a population from about 147 to about 2 | Plausible output is not evidence; use invariant and ablation checks for scientific code | MAIN, META |
+| 68 | Tao et al., Agentic-Grep, [arXiv:2612.13150](https://arxiv.org/abs/2612.13150) (8 Dec 2026) | moderate | LocBench cost fell to 40.3% of plain grep; 10% fewer tokens on SWE-bench Verified | Tool-level; nothing for the kit to change | n/a |
+| 69 | Bai et al., [arXiv:2604.22750](https://arxiv.org/abs/2604.22750) (v4 10 Dec 2026) | moderate | Repeated runs of the same task differ about 2x in tokens; the harness changes cost several-fold; budget alerts avoid about 31% of cost | Supports budget visibility (source 54) | MAIN |
+| 70 | Kavathekar et al., [arXiv:2612.12651](https://arxiv.org/abs/2612.12651) (EACL 2027) | moderate | Logic hallucinations in generated code reach up to 76.4%; the other types are at most 20% | Logic errors dominate over invented APIs; supports execution-based checks | MAIN |
+
+Rejected (why): [arXiv:2612.17282](https://arxiv.org/abs/2612.17282): design stated, no findings in the abstract. [arXiv:2612.16094](https://arxiv.org/abs/2612.16094): n=24, no effect sizes. [arXiv:2612.17115](https://arxiv.org/abs/2612.17115): narrow 4-page competition report. [arXiv:2606.21619](https://arxiv.org/abs/2606.21619): decoder internals, not usable from a hosted agent. [arXiv:2612.11767](https://arxiv.org/abs/2612.11767): a catalogue with no evaluation; its rule "missing evidence = n/a, never pass" is already this kit's INCONCLUSIVE convention. Several titles (2612.13801, 2612.13739, 2612.14747, 2612.14090, 2612.13330, 2612.16953) were seen in listings only, judged vendor-specific or off-topic, and not assessed. Snippet-only claims about medRxiv collaborative-LLM living reviews and a "96.3% extraction accuracy" figure: unverified, not used. No new December open-access systematic-review extraction paper was found, so coverage of that topic is thin today.
+
+Still unverified: sources 9, 21 and 25 (not re-read this run).
+
+### Integrated (opt-in, versioned)
+
+- **MAIN: `scripts/tested-after-edit.py` v1.0.0** in e156-ecosystem-starter. It reads a Claude Code session transcript, finds the agent's last edit to a code file, and requires a test command after it whose last run passed.
+  - Verdicts: TESTED (exit 0). UNTESTED (exit 1) when there was no test run after the edit, the last run failed, or it never returned. INCONCLUSIVE (exit 2) for a missing or unreadable transcript, no tool calls, or no code edit; never a pass.
+  - Tests: 16 covering both directions, plus a selftest. `blank-and-rerun.py` on its 5 core functions gave TESTS-BITE for all.
+  - Registration and docs: sealed in gate-gaps with six named gaps, `GATE_GAPS.md` re-rendered, ratchet raised (additions only). Plain-language section 4 in `docs/AGENT-TEST-INTEGRITY.md`.
+  - Sources: 58 (primary) and 51.
+  - Branch commit `7982a77ab0e5c4e99a95f5d496eba8faa1fab0ce` (confirmed by `git ls-remote`), [PR #116](https://github.com/mahmood726-cyber/e156-ecosystem-starter/pull/116). Locally, the related suites (new tests, gate_gaps, honest_ratchet, gate_can_fail) gave 85 passed. The full suite runs in PR CI.
+  - **Not merged.** It is opt-in and in the same class as #113 and #115, which still await Mahmood. #113, #115 and #116 each add a gate-gaps entry, so whichever merges later needs a trivial re-render plus ratchet `--update`.
+- **META: no code change today**, only this entry.
+
+### Deferred (why)
+
+- **META: tuple-level binding and recall in P3 admission** (sources 56, 57; with source 48 and the 2026-12-12 draft). Proposed design, not built:
+  1. The adjudication unit is the whole tuple (study, arm, outcome, timepoint, statistic, value), not each field separately. Claude and Codex agreeing on every field but binding them differently, such as swapped arms, counts as a disagreement.
+  2. G1 reports precision and recall separately per topic. Recall is taken against the published meta's own trial-level table.
+  3. "Not reported in the source" is coded explicitly and kept distinct from "not extracted". A gap is never silently absent.
+  4. For each unresolved disagreement, report how far the pooled estimate moves between the two extractors' values, not only field accuracy.
+
+  It touches the P3 admission path, so it needs Mahmood's approval and its own PR gated by `verify_all`. It pairs naturally with the concordance audit deferred on 2026-12-11.
+- **MAIN: memory hygiene note** (source 62). It fits the kit's existing one-fact-per-file memory, but the evidence is vendor-run on its own benchmark, and changing memory conventions changes every student's defaults. Revisit if independent evidence appears.
+- **MAIN: spec-clause mutation check** (source 60). Strong evidence, but a usable tool needs an LLM to mutate the spec, so it is not a small offline script. Revisit as a design note.
+- **MAIN: cost-reporting guidance** (sources 63, 64, 69): report cost per solved task, cache-aware, over whole sessions. A candidate short addition to `STUDENT-TOKEN-BUDGET.md`; held to keep today to one change.
+- **META: earlier deferrals unchanged:** G2 replay fidelity (source 39), the concordance audit (sources 43-45), external comparators (sources 8, 32, 47), and items from October (sources 7, 16, 18).
+
+### Decisions needed from Mahmood
+
+1. Merge meta-harness PRs #223, then #224, then this entry's PR (docs only).
+2. Merge starter PRs #113, #115 and #116 (opt-in scripts) once their CI is green, and accept or reject rule PR #114.
+3. Approve, or not, the META tuple-level binding and recall design (sources 56, 57), alongside the two META builds still pending from 2026-12-11.
