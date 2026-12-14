@@ -286,3 +286,94 @@ Still unverified: sources 9, 21 and 25 (not re-read this run).
 1. Merge meta-harness PRs #223, then #224, then this entry's PR (docs only).
 2. Merge starter PRs #113, #115 and #116 (opt-in scripts) once their CI is green, and accept or reject rule PR #114.
 3. Approve, or not, the META tuple-level binding and recall design (sources 56, 57), alongside the two META builds still pending from 2026-12-11.
+
+---
+
+## 2026-12-14 (daily run)
+
+**Status of earlier items.** The 2026-10-20 approvals P1-P3 remain applied and merged. Still open and awaiting Mahmood:
+
+- Meta-harness PRs #223, #224 and #225 (log entries for 2026-12-10, -11 and -13; CI green). This entry is stacked on the #225 branch, so merge them in order, then this one.
+- Starter PRs #113, #114, #115 and #116 (CI 9/9 green on each).
+
+**New problem: starter `main` CI is red.** Since 83570f5 / 3c1e13a (13-14 Dec, AI checklist v1.29), `tests/test_gate_gaps.py` fails with STALE SEAL on `docs/SYNTHESIS-HUMAN-CHECKLIST.md` for `.github/workflows/synthesis-checklist.yml#jobs.checklist`. That gives 1 failed and 3 errors in main's own "tests" run. This job did **not** reseal it, because a reseal certifies that a human re-reviewed that gate's would-not-stop list.
+
+**Corrections to earlier entries (now read first-hand by this run's research subagent).**
+
+- **Source 9** (Shankar, Lim, Qian, J Biomed Inform 181, doi 10.1016/j.jbi.2026.105086), read via Europe PMC:
+  - Confirmed: 27 studies; accuracy 47-99.9%; numeric 47-88% vs categorical/string 74-96%.
+  - Also in the abstract: omissions were 60-74% of errors and hallucinations 0.08-6%.
+  - **Not confirmed:** the "two-LLM concordance 94% on concordant items" figure from 2026-10-21. It is not in the abstract, so it is withdrawn and must not be cited.
+- **Source 21** (SWE-ABS) is now confirmed: about 1 in 5 "solved" patches are semantically wrong, and the top score falls from 78.80% to 62.20%.
+- **Source 25** (arXiv:2608.26150) is now confirmed: 77.95% (GPT-4.1) and 81.67% (GPT-5.0) paper-level accuracy over 536 papers; field-level accuracy 32.40-100%.
+- All three are upgraded from unverified: 9 to moderate, 21 to moderate, 25 to moderate.
+
+### Reviewed (18 new; read first-hand on the arXiv abstract page, journal page or Europe PMC record by this run's research subagents; numbers from those pages only)
+
+| # | Source | Strength | Finding | Expected gain | Harness |
+|---|---|---|---|---|---|
+| 71 | Gwon et al., short branching, [arXiv:2612.08921](https://arxiv.org/abs/2612.08921) (5 Dec 2026) | moderate | 444 rollouts on 111 SWE-rebench issues. A shorter resolving path existed in 54.6% of 251 resolved rollouts. **13 of 193 unresolved rollouts had produced a resolving patch earlier and lost it.** Branching recovered 19 more | Save every green state so a working fix cannot be silently overwritten | MAIN (integrated: keep-green) |
+| 72 | Pasha et al., what makes an agent Skill effective, [arXiv:2612.12725](https://arxiv.org/abs/2612.12725) (8 Dec 2026) | moderate (12 tasks per suite, 1,728 runs) | Claude Code with Haiku 4.5 / Sonnet 5. A skill raised SWE-bench Lite resolve 30.6% to 88.9% (Haiku) and 80.6% to 100% (Sonnet), mostly by pointing to the right file. No gain when the issue already names the package. Dropping any one section changed pass rate by at most 6.9 pts (underpowered); dropping the procedure delayed the first target edit most | Skills should say *where to look* and give an ordered procedure | MAIN (deferred) |
+| 73 | Jha, Kumar, Talreja, [arXiv:2612.08369](https://arxiv.org/abs/2612.08369) (4 Dec 2026; NeurIPS workshop) | weak (toy 0.5B agent, 45 tasks) | A trained harness editor kept every gate installed but weakened its semantics in all 20 runs (mean 15 escaped defects). Probes drawn from the reference gate's own checks cut escapes to 0 on those surfaces; optimisation then moved to an uncovered one (a timeout fail-open) | "The gate exists" is not "the gate still bites"; known-bad probe corpora for gates. Supports META's plants and gate_gaps | MAIN, META |
+| 74 | Nam et al., SWE-Fuzz, [arXiv:2612.11350](https://arxiv.org/abs/2612.11350) (7 Dec 2026) | moderate | Codex CLI / Claude Code in coverage-guided rounds on 12 real systems: +38.5% branches over the strongest baseline; 339 new bugs, 120 confirmed, 96 fixed | Feeding uncovered lines back to the agent is productive. Tool-level, not a kit change today | MAIN |
+| 75 | Li, TraceGate, [arXiv:2612.08011](https://arxiv.org/abs/2612.08011) (14 Sep 2026) | moderate (single author) | 1,242 injected faults over 235 traces: recall 50.6% outcome-only, 75.0% flat event checks, 93.7% graph-integrity checks (F1 0.968). All residual misses were silent tool-output corruption | Check the whole trace (every call has a result, no "done" after an error), not just the outcome. Related to starter #116 | MAIN |
+| 76 | Dan, [arXiv:2612.10809](https://arxiv.org/abs/2612.10809) (7 Dec 2026) | weak | 9 conversion paths in 5 agent frameworks, 270 runs: tool errors kept their error text but were marked successful (1 direct defect, 5 conditional) | Treat error text or a non-zero exit in a tool result as failure whatever the status flag says (starter #116 already reads "Exit code N") | MAIN |
+| 77 | Chi, Wen, tool pruning, [arXiv:2612.08852](https://arxiv.org/abs/2612.08852) (5 Dec 2026) | weak (95% cost CI spans zero) | Pruning tools cut cost 15-24% with completion within a few points either way | Not actionable until replicated | MAIN |
+| 78 | He, Zhao, Chen, Diffo, [arXiv:2612.15219](https://arxiv.org/abs/2612.15219) (9 Dec 2026) | moderate | Only 20/279 Lean repos (7.2%) ran the formal model and the real code on shared inputs; Diffo found 148 errors in 19 repos (37 fixed) | "Proved" or "specified" is not "verified against the implementation"; differential tests between reference and code | MAIN, META |
+| 79 | Zhang et al., SysAudit, [arXiv:2612.12648](https://arxiv.org/abs/2612.12648) (v2 9 Dec 2026; AAAI 2027) | strong (peer-reviewed, developer-confirmed bugs) | 18 developer-confirmed bugs vs 12 for direct LLM auditing, 8 for Syzkaller, ≤4 per test suite; a discrepancy is reported only if an executable probe reproduces it | A reviewer agent's finding counts only with a reproducing probe | MAIN (deferred: rule) |
+| 80 | Anthropic (Osmani), ["How the Claude Code team thinks about verification"](https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/) (16 Nov 2026) | weak (vendor, internal numbers, no method) | A separate rubric grader gave up to +10 pts. A 39-item checklist, 3-10 items triggered per diff. Escalate after 3 failed fix rounds. Review rules are read from the base branch. Flaky tests must not be skipped, slept or retried. Gates roll out off, then observe, then enforce | Ideas only: read review rules from the base branch so the agent cannot edit its own grader; a 3-strikes escalation | MAIN (deferred) |
+| 81 | Vivekanantha et al., dual-LLM extraction, [KSSTA 34(8), PMC13418397](https://pmc.ncbi.nlm.nih.gov/articles/PMC13418397/) (21 Apr 2026) | moderate (peer-reviewed, 8 studies x 48 fields) | GPT-5.2 and Gemini 3 Pro extracted independently. Both correct on 82.0%; at least one correct on 95.1%; **both wrong on 3.9%**; same answer from both on 89.1%. Errors were mostly omitted variance measures. Grader not blinded | Concordance between two models is not correctness; agreeing fields still need the G1 passage check. Flag a missing SD/SE explicitly | META |
+| 82 | Oami et al., [Front Digit Health 2026, 10.3389/fdgth.2026.1799623](https://www.frontiersin.org/journals/digital-health/articles/10.3389/fdgth.2026.1799623/full) (29 Apr 2026) | strong (peer-reviewed, prospective, registered UMIN000054461) | 36 sepsis studies, 3 LLMs x 3 prompts x 3 sessions. Outcome-data accuracy 27.8-80.7% vs background 81.6-92.4%. **Session-to-session consistency on outcome data only 44.8-65.6%.** Prompt type mattered little. (One reported CI does not contain its own point estimate) | Run each extractor more than once; run-to-run disagreement triggers adjudication; pin and log model version and temperature | META |
+| 83 | Fagerberg et al. (Socialstyrelsen), [medRxiv 2026.06.02.26354724](https://www.medrxiv.org/content/10.64898/2026.06.02.26354724v1) (3 Jun 2026) | moderate (preprint; large, prospective) | Locked Gemini-3-flash + GPT-5.1 screening ensemble: sensitivity 98.0% on 419 Cochrane reviews, 96.7% external. In use: 74,679 records, 85.5% AI-excluded, 415 to 34 person-days. A random audit of 600 exclusions found no confirmed false negatives | Lock the model pair, then a random audit before results count: a template for admission-gate validation | META |
+| 84 | Ramadanov et al., [BMC Med Res Methodol 26:211](https://doi.org/10.1186/s12874-026-02879-0) (5 Jun 2026) | moderate (peer-reviewed, 7 metas) | ChatGPT recomputation of 7 multilevel meta-analyses (>40 pooled estimates): median absolute difference 2.25 (continuous) and 0.005 (binary); heterogeneity similar; larger deviations with extreme heterogeneity or messy inputs. Abstract does not say whether code was executed | G2 precedent: replay from extraction tables with declared tolerances; flag extreme τ²; require executed code (metafor), not stated numbers | META |
+| 85 | Gartlehner et al., CESAR protocol, [J Clin Epidemiol 198](https://doi.org/10.1016/j.jclinepi.2026.112390) (19 Jun 2026) | moderate as a design; no outcome data | A Cochrane adaptive platform study comparing AI tools against human-only screening and extraction under one master protocol. Outcomes: accuracy, time, response stability, impact of errors | Report "response stability" and "impact of errors" separately from accuracy; predefined stopping rules for gates | META |
+| 86 | Cai, Li, r2py, [arXiv:2608.16911](https://arxiv.org/abs/2608.16911) (v2 19 Aug 2026) | moderate (2 packages) | Agents port R packages to Python; numerical comparison with R at declared tolerances; compiled code held fixed; KernSmooth matches R on 518 tests, rpart on 846 | Closest precedent for "matches R": per-quantity declared tolerances, reuse the R package's own tests as oracle | MAIN, META |
+| 87 | Sun et al., ReproBoundary, [arXiv:2612.03381](https://arxiv.org/abs/2612.03381) (2 Dec 2026) | moderate | 47 AI-paper reproduction tasks, 423 runs, 9 configurations: only 23.9% met execution success; safety violations in 16.9% of assessable runs; metrics recomputed by frozen evaluators | Recompute with a frozen evaluator, never trust agent-reported metrics; supports G2 | META |
+| 88 | Barnes, PROOF scale, [arXiv:2611.23334](https://arxiv.org/abs/2611.23334) (17 Nov 2026) | weak (position paper, no data) | A 6-level provenance/reproducibility/oversight scale plus a Docker tool | Pointer only | META |
+
+Rejected (why):
+
+- [arXiv:2612.17494](https://arxiv.org/abs/2612.17494) (Roblox AI code review at scale): industry report with no controlled design.
+- [arXiv:2612.17685](https://arxiv.org/abs/2612.17685): needs model internals.
+- [arXiv:2612.09954](https://arxiv.org/abs/2612.09954): safety evals, not coding practice. Its one-line lesson, "evaluate in the harness you deploy", is noted.
+- [arXiv:2612.10222](https://arxiv.org/abs/2612.10222), [arXiv:2612.08599](https://arxiv.org/abs/2612.08599) and [arXiv:2612.09169](https://arxiv.org/abs/2612.09169): no usable numbers or off-topic.
+- [arXiv:2612.14811](https://arxiv.org/abs/2612.14811) (shelf life of LLM findings): off-topic.
+- [arXiv:2607.15247](https://arxiv.org/abs/2607.15247) (AutoSynthesis): no numbers in the abstract.
+- [arXiv:2604.02678](https://arxiv.org/abs/2604.02678) (EligMeta): no comparison against published pooled estimates.
+- [arXiv:2607.04058](https://arxiv.org/abs/2607.04058) (Kaizen): no correctness rates in the abstract.
+- Snippet-only claims, not used: Meta-Mar, a ResearchGate meta-analysis generation study, OSF 57frp, and a "3% major-error stopping rule" attributed to CESAR (it came from a vendor blog by one of the tools under test).
+- Not found: no new Anthropic engineering post on coding agents since 6 Nov, and no Codex or DeepMind post in the window.
+
+### Integrated (opt-in, versioned)
+
+- **MAIN: `scripts/keep-green.py` v1.0.0** in e156-ecosystem-starter.
+  - How it works: run the test command through it (`keep-green.py check -- <cmd>`). Each green run saves all non-ignored files as a local commit under `refs/keep-green/`. Working tree, index and branch are untouched, and a normal push does not send the snapshots.
+  - Verdicts: GREEN (0). LOST-GREEN (1) when the tests fail now but a green snapshot on this commit has different files; it prints the diff and restore commands. RED (1) when there is nothing to recover, or for a flaky test (red on files identical to a green snapshot). INCONCLUSIVE (2) for no git project, a command that cannot start or times out, or pytest collecting no tests; never a pass.
+  - Tests: 13 covering both directions, plus a selftest. They include that restoring really goes green, that ignored files are not saved, and that index, files and branch are left alone. `blank-and-rerun.py` on its 6 core functions gave TESTS-BITE for all.
+  - Registration and docs: sealed in gate-gaps (7 named gaps), `GATE_GAPS.md` re-rendered, ratchet raised (additions only). Plain-language section 4 in `docs/AGENT-TEST-INTEGRITY.md`.
+  - Sources: 71 (primary) and 61.
+  - Branch commit `4b59bc561ed88bbb5afb6cec5911e82fdbd35a9a` (confirmed by `git ls-remote`), [PR #118](https://github.com/mahmood726-cyber/e156-ecosystem-starter/pull/118).
+  - Local runs: the related suites gave 90 passed, 1 failed and 3 errors. The failure and errors are exactly main's stale-seal failure above, reproduced on an unmodified checkout. In a throwaway copy with that seal refreshed, `render-gate-gaps.py --check` reported CURRENT including the new entry. The full suite could not finish within the 10-minute command limit on this runner.
+  - **Not merged:** its CI will inherit main's red gate-gaps test, and it is in the same class as #113, #115 and #116.
+- **META: no code change today**, only this entry and the corrections above.
+
+### Deferred (why)
+
+- **META: P3 concordance audit (from 2026-12-11), now with direct extraction evidence.** Source 81 measured 3.9% of fields wrong in *both* models. Source 82 measured outcome-data consistency of only 44.8-65.6% across sessions of the same model. Add to the proposed design:
+  1. Run each extractor at least twice on outcome fields; any within-model disagreement goes to adjudication.
+  2. Agreeing fields are labelled "concordant", never "verified". `numbers_in_span` plus a seeded human audit sample stays the arbiter.
+  3. A missing variance measure (SD/SE/CI) is coded explicitly.
+
+  It touches the P3 admission path, so it still needs Mahmood's approval and its own PR gated by `verify_all`.
+- **META: G2 tolerances** (sources 84, 86, with 39 and 87). Declare a per-quantity tolerance for each replayed estimate and record it with the replay. Flag extreme τ². Require that the estimate came from executed code (a frozen evaluator), not from a model-stated number. Pairs with the pending G2 fidelity build.
+- **META: lock-then-audit validation for gates** (sources 83, 85). A design note for `docs/PROSPECTIVE_VALIDATION_SPEC.md`, not a code change.
+- **MAIN: rule "a review finding needs a reproducing probe"** (source 79, strong). It changes students' default rules, so it needs Mahmood's decision, as with #114. It is held while #114 is still undecided.
+- **MAIN: known-bad probe corpus for gates** (source 73, weak). It overlaps `docs/DETECTOR-VERIFICATION.md`; revisit if replicated.
+- **MAIN: skill section check** (source 72) and **review rules read from the base branch** (source 80). Small, but the first is underpowered and the second is vendor-only.
+- **Earlier deferrals unchanged:** G2 replay fidelity (39), tuple-level binding and recall (56, 57), external comparators (8, 32, 47), the October items (7, 16, 18), memory hygiene (62), spec-clause mutation (60) and cost-reporting guidance (63, 64, 69).
+
+### Decisions needed from Mahmood
+
+1. Re-review and reseal the starter gate-gaps entry for `synthesis-checklist.yml#jobs.checklist` (or revert the checklist change): starter `main` CI is red until then, and every open starter PR inherits it.
+2. Merge meta-harness PRs #223, #224 and #225, then this one (docs only). Decide starter PRs #113-#116 and the new #118 (opt-in keep-green).
+3. Approve, or not, the extended P3 concordance design (repeat runs, "concordant" not "verified"), and G2 tolerances, as META builds.
