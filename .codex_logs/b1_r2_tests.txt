@@ -1,0 +1,410 @@
+RED BEFORE FIXES
+FFFFF.FFFFFFFFFFFFFF.F......xFx......................................... [ 52%]
+................................................................F        [100%]
+================================== FAILURES ===================================
+____________________________ test_r1_frozen_bytes _____________________________
+
+    def test_r1_frozen_bytes():
+>       assert (ROOT/'harness/target_endpoint.py').read_bytes() == subprocess.check_output(['git','show','0d95190c29:harness/target_endpoint.py'])
+E       assert b'"""Target-e...\r\n    }\r\n' == b'"""Target-e...CH),\n    }\n'
+E         
+E         At index 51 diff: b'\r' != b'\n'
+E         Use -v to get more diff
+
+tests\test_b1_r2.py:22: AssertionError
+__________________ test_r1_typed_identity_checks[ci_pct-90] ___________________
+
+field = 'ci_pct', value = 90
+
+    @pytest.mark.parametrize('field,value', [('ci_pct',90), ('analysis_set','per protocol'), ('comparator_direction','placebo vs empagliflozin'), ('scale','OR')])
+    def test_r1_typed_identity_checks(field, value):
+        key = ('sglt2-primary-prevention-hf',tr.HF,'26378978')
+        row = dict(tr.extract_bound(*key), id='PMID '+key[2])
+        row[field] = value
+        from harness import pipeline
+        admit = getattr(pipeline, '_admit_rows', te.admit_rows)
+        kept, refused = admit({'name':tr.HF}, [row])
+>       assert not kept and refused
+E       AssertionError: assert (not [{'ci_high': 0.85, 'ci_low': 0.5, 'ci_pct': 90, 'document_ref': 'cache/sglt2-primary-prevention-hf/pmc_26819227_fulltext.txt', ...}])
+
+tests\test_b1_r2.py:32: AssertionError
+__________ test_r1_typed_identity_checks[analysis_set-per protocol] ___________
+
+field = 'analysis_set', value = 'per protocol'
+
+    @pytest.mark.parametrize('field,value', [('ci_pct',90), ('analysis_set','per protocol'), ('comparator_direction','placebo vs empagliflozin'), ('scale','OR')])
+    def test_r1_typed_identity_checks(field, value):
+        key = ('sglt2-primary-prevention-hf',tr.HF,'26378978')
+        row = dict(tr.extract_bound(*key), id='PMID '+key[2])
+        row[field] = value
+        from harness import pipeline
+        admit = getattr(pipeline, '_admit_rows', te.admit_rows)
+        kept, refused = admit({'name':tr.HF}, [row])
+>       assert not kept and refused
+E       AssertionError: assert (not [{'analysis_set': 'per protocol', 'ci_high': 0.85, 'ci_low': 0.5, 'document_ref': 'cache/sglt2-primary-prevention-hf/pmc_26819227_fulltext.txt', ...}])
+
+tests\test_b1_r2.py:32: AssertionError
+_ test_r1_typed_identity_checks[comparator_direction-placebo vs empagliflozin] _
+
+field = 'comparator_direction', value = 'placebo vs empagliflozin'
+
+    @pytest.mark.parametrize('field,value', [('ci_pct',90), ('analysis_set','per protocol'), ('comparator_direction','placebo vs empagliflozin'), ('scale','OR')])
+    def test_r1_typed_identity_checks(field, value):
+        key = ('sglt2-primary-prevention-hf',tr.HF,'26378978')
+        row = dict(tr.extract_bound(*key), id='PMID '+key[2])
+        row[field] = value
+        from harness import pipeline
+        admit = getattr(pipeline, '_admit_rows', te.admit_rows)
+        kept, refused = admit({'name':tr.HF}, [row])
+>       assert not kept and refused
+E       AssertionError: assert (not [{'ci_high': 0.85, 'ci_low': 0.5, 'comparator_direction': 'placebo vs empagliflozin', 'document_ref': 'cache/sglt2-primary-prevention-hf/pmc_26819227_fulltext.txt', ...}])
+
+tests\test_b1_r2.py:32: AssertionError
+___________________ test_r1_typed_identity_checks[scale-OR] ___________________
+
+field = 'scale', value = 'OR'
+
+    @pytest.mark.parametrize('field,value', [('ci_pct',90), ('analysis_set','per protocol'), ('comparator_direction','placebo vs empagliflozin'), ('scale','OR')])
+    def test_r1_typed_identity_checks(field, value):
+        key = ('sglt2-primary-prevention-hf',tr.HF,'26378978')
+        row = dict(tr.extract_bound(*key), id='PMID '+key[2])
+        row[field] = value
+        from harness import pipeline
+        admit = getattr(pipeline, '_admit_rows', te.admit_rows)
+>       kept, refused = admit({'name':tr.HF}, [row])
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_b1_r2.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+spec = {'name': 'Hospitalization for heart failure'}
+trials = [{'ci_high': 0.85, 'ci_low': 0.5, 'document_ref': 'cache/sglt2-primary-prevention-hf/pmc_26819227_fulltext.txt', 'document_sha256': '5accb7c8c720dfa649f31bfb3153140dce70df360dabfae77c67cef747912c76', ...}]
+
+    def admit_rows(spec: dict[str, Any], trials: list[dict[str, Any]]):
+        """Apply `admissibility` to every pooled row (after EVERY route); return (kept, refused)."""
+        kept, refused = [], []
+        for t in trials:
+            v = admissibility(spec, t)
+            t["endpoint_admissibility"] = v["verdict"]
+            if v.get("endpoint_binding") and not t.get("endpoint_binding"):
+                t["endpoint_binding"] = v["endpoint_binding"]
+            if v.get("endpoint_definition_span") and not t.get("endpoint_definition_span"):
+                t["endpoint_definition_span"] = v["endpoint_definition_span"]
+            if v["admissible"]:
+                kept.append(t)
+                continue
+            if v.get("abstain"):
+                # ABSTAIN: not pooled, not refused on evidence -- the candidate extraction is set aside and the trial
+                # stays visible as eligible evidence awaiting adjudication (existing states: machine_absent /
+                # EXTRACTION_DEBT / ENDPOINT_UNBOUND; no new vocabulary).
+                refused.append({
+                    "label": t.get("label"), "id": t.get("id"), "absent_kind": "machine_absent",
+                    "state": "EXTRACTION_DEBT", "reason_code": ENDPOINT_UNBOUND,
+                    "endpoint_admissibility": ENDPOINT_UNBOUND, "hand_binding_state": t.get("hand_binding_state"),
+                    "endpoint_binding": t.get("endpoint_binding"), "endpoint_binding_reason": t.get("endpoint_binding_reason"),
+                    "endpoint_result_span": t.get("endpoint_result_span"), "held_document": t.get("held_document"),
+                    "candidate_locations": v.get("candidate_locations") or [],
+                    "candidate_tuple": {k: t.get(k) for k in ("effect", "ci_low", "ci_high", "scale", "ai", "n1i", "ci", "n2i",
+                                                              "mean1", "sd1", "nc1", "mean2", "sd2", "nc2")
+                                        if t.get(k) is not None},
+                    "refused_effect": {k: t.get(k) for k in ("effect", "ci_low", "ci_high", "scale", "ai", "n1i", "ci", "n2i",
+                                                             "mean1", "sd1", "nc1", "mean2", "sd2", "nc2")
+                                       if t.get(k) is not None},
+                    "source": t.get("source", ""), "provenance": t.get("provenance"),
+                    "reason": v["reason"],
+                    "recovery": "a reviewer binds the tuple to one span of the held document (or records a typed refusal "
+                                "with the span) -- recorded, source-linked, under the same numeric and freshness checks",
+                })
+                continue
+            refused.append({
+                "label": t.get("label"), "id": t.get("id"), "absent_kind": "refused_on_evidence",
+                "state": "REFUSED_ON_EVIDENCE", "reason_code": v["verdict"],
+                "endpoint_admissibility": v["verdict"],
+                "endpoint_binding": t.get("endpoint_binding"),
+                "endpoint_result_span": t.get("endpoint_result_span"),
+                "endpoint_definition_span": t.get("endpoint_definition_span"),
+                "target_endpoint_class": t.get("target_endpoint_class"),
+                "refused_effect": {k: t.get(k) for k in ("effect", "ci_low", "ci_high", "scale", "ai", "n1i", "ci", "n2i")
+                                   if t.get(k) is not None},
+                "source": t.get("source", ""), "provenance": t.get("provenance"),
+>               "reason": v["reason"],
+                          ^^^^^^^^^^^
+            })
+E           KeyError: 'reason'
+
+harness\target_endpoint.py:655: KeyError
+___________________________ test_r2_km_is_not_count ___________________________
+
+    def test_r2_km_is_not_count():
+        h='<tr><th>Outcome</th><th>Drug N=100 KM estimate (%)</th><th>Placebo N=100 KM estimate (%)</th></tr>'
+>       with pytest.raises(ValueError): read(table(h))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests\test_b1_r2.py:49: Failed
+_______________________________ test_r2_dual_n ________________________________
+
+    def test_r2_dual_n():
+        h='<tr><th>Outcome</th><th>Drug randomised N=100; safety N=99 n (%)</th><th>Placebo randomised N=100; safety N=99 n (%)</th></tr>'
+>       assert read(table(h,'0 (0.0)'))['n1i'] == 99
+E       assert 100 == 99
+
+tests\test_b1_r2.py:53: AssertionError
+____________________________ test_r2_effect_period ____________________________
+
+    def test_r2_effect_period():
+        h='<tr><th></th><th colspan="2">Year 1</th><th>Year 2</th></tr><tr><th>Outcome</th><th>Drug N=100 n (%)</th><th>Placebo N=100 n (%)</th><th>Hazard ratio (95% CI)</th></tr>'
+>       with pytest.raises(ValueError): read(table(h,extra='<td>1.43 (0.80-2.57)</td>'),period='Year 1',effect=True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests\test_b1_r2.py:57: Failed
+___________________________ test_r2_ascii_and_dash ____________________________
+
+    def test_r2_ascii_and_dash():
+>       assert (ROOT/'harness/table_rows.py').read_bytes().isascii()
+E       assert False
+E        +  where False = <built-in method isascii of bytes object at 0x000001A13D482010>()
+E        +    where <built-in method isascii of bytes object at 0x000001A13D482010> = b'"""Deterministic JATS row reader: explicit column, endpoint and denominator bindings.\r\n\r\nSelectors describe loca...                ci=count(ci, nc, props[1] if props else None), n2i=nc)\r\n    return effect_value or counts, spans\r\n'.isascii
+E        +      where b'"""Deterministic JATS row reader: explicit column, endpoint and denominator bindings.\r\n\r\nSelectors describe loca...                ci=count(ci, nc, props[1] if props else None), n2i=nc)\r\n    return effect_value or counts, spans\r\n' = read_bytes()
+E        +        where read_bytes = (WindowsPath('F:/captain3-ext') / 'harness/table_rows.py').read_bytes
+
+tests\test_b1_r2.py:60: AssertionError
+___________________________ test_r3_local_arm_order ___________________________
+
+    def test_r3_local_arm_order():
+        s='Among probiotic and placebo recipients, adverse events occurred in 10/564 (1.8%): 3/279 (1.1%) in the placebo group and 7/285 (2.5%) in the probiotic group.'
+>       assert extract.extract_arm_counts(s,['probiotic'],['placebo']) == (7,285,3,279)
+E       assert ArmCounts(ai=...ci=7, n2i=285) == (7, 285, 3, 279)
+E         
+E         At index 0 diff: 3 != 7
+E         Use -v to get more diff
+
+tests\test_b1_r2.py:66: AssertionError
+__________________________ test_r3_multiple_outcomes __________________________
+
+    def test_r3_multiple_outcomes():
+        s='Diarrhoea occurred in 30/100 (30%) probiotic and 10/100 (10%) placebo patients, and nausea in 5/100 (5%) and 2/100 (2%), respectively.'
+>       assert extract.extract_arm_counts(s,['probiotic'],['placebo']) == (30,100,10,100)
+E       AssertionError: assert None == (30, 100, 10, 100)
+E        +  where None = <function extract_arm_counts at 0x000001A12B63FE20>('Diarrhoea occurred in 30/100 (30%) probiotic and 10/100 (10%) placebo patients, and nausea in 5/100 (5%) and 2/100 (2%), respectively.', ['probiotic'], ['placebo'])
+E        +    where <function extract_arm_counts at 0x000001A12B63FE20> = extract.extract_arm_counts
+
+tests\test_b1_r2.py:70: AssertionError
+_ test_r4_hr_clause[Empagliflozin reduced hospitalization for heart failure by 35%, and the primary outcome occurred less often (hazard ratio, 0.86; 95% CI, 0.74 to 0.99).] _
+
+s = 'Empagliflozin reduced hospitalization for heart failure by 35%, and the primary outcome occurred less often (hazard ratio, 0.86; 95% CI, 0.74 to 0.99).'
+
+    @pytest.mark.parametrize('s',[
+        'Empagliflozin reduced hospitalization for heart failure by 35%, and the primary outcome occurred less often (hazard ratio, 0.86; 95% CI, 0.74 to 0.99).',
+        'Hospitalization for heart failure or urgent heart failure visit (HR 0.70; 95% CI, 0.60 to 0.90).'])
+    def test_r4_hr_clause(s):
+>       with pytest.raises(ValueError): tr.sentence_hr(s)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests\test_b1_r2.py:76: Failed
+_ test_r4_hr_clause[Hospitalization for heart failure or urgent heart failure visit (HR 0.70; 95% CI, 0.60 to 0.90).] _
+
+s = 'Hospitalization for heart failure or urgent heart failure visit (HR 0.70; 95% CI, 0.60 to 0.90).'
+
+    @pytest.mark.parametrize('s',[
+        'Empagliflozin reduced hospitalization for heart failure by 35%, and the primary outcome occurred less often (hazard ratio, 0.86; 95% CI, 0.74 to 0.99).',
+        'Hospitalization for heart failure or urgent heart failure visit (HR 0.70; 95% CI, 0.60 to 0.90).'])
+    def test_r4_hr_clause(s):
+>       with pytest.raises(ValueError): tr.sentence_hr(s)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests\test_b1_r2.py:76: Failed
+____________________________ test_r5_missing_file _____________________________
+
+tmp_path = WindowsPath('F:/captain3-ext/.codex_logs/pt/test_r5_missing_file0')
+
+    def test_r5_missing_file(tmp_path):
+>       got=tr.for_outcome('probiotics-aad-prevention','Any adverse events',root=tmp_path)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_b1_r2.py:79: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+harness\typed_routes.py:207: in for_outcome
+    return {pid: extract_bound(s, o, pid, root=root) for s, o, pid in ROUTES if s == slug and o == outcome}
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+harness\typed_routes.py:79: in extract_bound
+    cfg = json.loads((root / "topics" / (slug + ".json")).read_text(encoding="utf-8"))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\pathlib\_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\pathlib\_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('F:/captain3-ext/.codex_logs/pt/test_r5_missing_file0/topics/probiotics-aad-prevention.json')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: 'F:\\captain3-ext\\.codex_logs\\pt\\test_r5_missing_file0\\topics\\probiotics-aad-prevention.json'
+
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\pathlib\_local.py:537: FileNotFoundError
+_________________________ test_r6_abstract_permission _________________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001A13E468AA0>
+
+    def test_r6_abstract_permission(monkeypatch):
+        monkeypatch.setattr(tr.copy_licence,'typed_may_read',lambda licence:False)
+>       with pytest.raises(ValueError,match='OPEN'):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests\test_b1_r2.py:85: Failed
+____________________________ test_r6_held_response ____________________________
+
+    def test_r6_held_response():
+        data=json.loads((ROOT/'registry/typed_source_licences.json').read_text())['26819227']
+>       raw=(ROOT/'registry/typed_source_licences/26819227.europepmc.json').read_bytes()
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_b1_r2.py:90: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\pathlib\_abc.py:625: in read_bytes
+    with self.open(mode='rb') as f:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('F:/captain3-ext/registry/typed_source_licences/26819227.europepmc.json')
+mode = 'rb', buffering = -1, encoding = None, errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: 'F:\\captain3-ext\\registry\\typed_source_licences\\26819227.europepmc.json'
+
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\pathlib\_local.py:537: FileNotFoundError
+___________________________ test_r7_pinned_fixture ____________________________
+
+    def test_r7_pinned_fixture():
+        p=ROOT/'tests/fixtures/b1_served_values_0d95190c29.json'
+>       assert p.is_file()
+E       AssertionError: assert False
+E        +  where False = is_file()
+E        +    where is_file = WindowsPath('F:/captain3-ext/tests/fixtures/b1_served_values_0d95190c29.json').is_file
+
+tests\test_b1_r2.py:96: AssertionError
+_________________ test_frozen_parsers_are_unchanged_or_logged _________________
+
+    def test_frozen_parsers_are_unchanged_or_logged():
+>       assert freeze_problems(json.load(open(FREEZE, encoding="utf-8"))) == []
+E       AssertionError: assert ['harness/tar...freeze.json)'] == []
+E         
+E         Left contains one more item: 'harness/target_endpoint.py changed (c0b773711589 != recorded 2544ac5561ce): a frozen parser changes only with a logged failure class and its plant (registry/regex_freeze.json)'
+E         Use -v to get more diff
+
+tests\test_regex_freeze.py:77: AssertionError
+__________________ test_plant_an_unlogged_change_is_refused ___________________
+
+    def test_plant_an_unlogged_change_is_refused():
+        doc = json.load(open(FREEZE, encoding="utf-8"))
+        edited = lambda f: "0" * 40 if f == "harness/components.py" else _blob(f)  # noqa: E731
+        probs = freeze_problems(doc, blob=edited)
+>       assert len(probs) == 1 and "harness/components.py changed" in probs[0]
+E       AssertionError: assert (2 == 1)
+E        +  where 2 = len(['harness/components.py changed (000000000000 != recorded 43fa571b0683): a frozen parser changes only with a logged fa...ed 2544ac5561ce): a frozen parser changes only with a logged failure class and its plant (registry/regex_freeze.json)'])
+
+tests\test_regex_freeze.py:84: AssertionError
+___________ test_a_logged_class_with_its_plant_admits_the_new_blob ____________
+
+    def test_a_logged_class_with_its_plant_admits_the_new_blob():
+        doc = json.load(open(FREEZE, encoding="utf-8"))
+        doc["failure_classes"] = [{"id": "X", "file": "harness/components.py", "found": "2026-10-13", "what": "x",
+                                   "plant": "tests/test_regex_freeze.py::test_plant_an_unlogged_change_is_refused",
+                                   "new_blob": "f" * 40}]
+        edited = lambda f: "f" * 40 if f == "harness/components.py" else _blob(f)  # noqa: E731
+>       assert freeze_problems(doc, blob=edited) == []
+E       AssertionError: assert ['harness/tar...freeze.json)'] == []
+E         
+E         Left contains one more item: 'harness/target_endpoint.py changed (c0b773711589 != recorded 2544ac5561ce): a frozen parser changes only with a logged failure class and its plant (registry/regex_freeze.json)'
+E         Use -v to get more diff
+
+tests\test_regex_freeze.py:101: AssertionError
+______________ test_known_limit_a_logged_class_can_be_rewritten _______________
+[XPASS(strict)] KNOWN LIMIT (codex pr98-cap-r3 #2): the failure-class history is not append-only -- rewriting a logged class's new_blob admits a further change
+___ test_the_committed_tree_has_no_untraced_row_and_no_unlisted_hand_entry ____
+
+    def test_the_committed_tree_has_no_untraced_row_and_no_unlisted_hand_entry():
+        c = pc.census()
+        hl = pc._j(pc.HAND_LIST)
+>       assert pc.problems(c, hl) == []
+E       AssertionError: assert ['HAND_ENTERE...d.json)', ...] == []
+E         
+E         Left contains 14 more items, first extra item: 'HAND_ENTERED served dapagliflozin-hfpef-hosp|Adverse events|PMID 34711976 is not on the burn-down list (registry/provenance_hand_entered.json)'
+E         Use -v to get more diff
+
+tests\test_provenance_census.py:40: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_b1_r2.py::test_r1_frozen_bytes - assert b'"""Target-e...\r\...
+FAILED tests/test_b1_r2.py::test_r1_typed_identity_checks[ci_pct-90] - Assert...
+FAILED tests/test_b1_r2.py::test_r1_typed_identity_checks[analysis_set-per protocol]
+FAILED tests/test_b1_r2.py::test_r1_typed_identity_checks[comparator_direction-placebo vs empagliflozin]
+FAILED tests/test_b1_r2.py::test_r1_typed_identity_checks[scale-OR] - KeyErro...
+FAILED tests/test_b1_r2.py::test_r2_km_is_not_count - Failed: DID NOT RAISE <...
+FAILED tests/test_b1_r2.py::test_r2_dual_n - assert 100 == 99
+FAILED tests/test_b1_r2.py::test_r2_effect_period - Failed: DID NOT RAISE <cl...
+FAILED tests/test_b1_r2.py::test_r2_ascii_and_dash - assert False
+FAILED tests/test_b1_r2.py::test_r3_local_arm_order - assert ArmCounts(ai=......
+FAILED tests/test_b1_r2.py::test_r3_multiple_outcomes - AssertionError: asser...
+FAILED tests/test_b1_r2.py::test_r4_hr_clause[Empagliflozin reduced hospitalization for heart failure by 35%, and the primary outcome occurred less often (hazard ratio, 0.86; 95% CI, 0.74 to 0.99).]
+FAILED tests/test_b1_r2.py::test_r4_hr_clause[Hospitalization for heart failure or urgent heart failure visit (HR 0.70; 95% CI, 0.60 to 0.90).]
+FAILED tests/test_b1_r2.py::test_r5_missing_file - FileNotFoundError: [Errno ...
+FAILED tests/test_b1_r2.py::test_r6_abstract_permission - Failed: DID NOT RAI...
+FAILED tests/test_b1_r2.py::test_r6_held_response - FileNotFoundError: [Errno...
+FAILED tests/test_b1_r2.py::test_r7_pinned_fixture - AssertionError: assert F...
+FAILED tests/test_regex_freeze.py::test_frozen_parsers_are_unchanged_or_logged
+FAILED tests/test_regex_freeze.py::test_plant_an_unlogged_change_is_refused
+FAILED tests/test_regex_freeze.py::test_a_logged_class_with_its_plant_admits_the_new_blob
+FAILED tests/test_regex_freeze.py::test_known_limit_a_logged_class_can_be_rewritten
+FAILED tests/test_provenance_census.py::test_the_committed_tree_has_no_untraced_row_and_no_unlisted_hand_entry
+22 failed, 113 passed, 2 xfailed in 471.90s (0:07:51)
+
+GREEN VERIFICATION ROUND 1
+..............................xxx....................................... [ 51%]
+..................................................................F      [100%]
+================================== FAILURES ===================================
+___ test_the_committed_tree_has_no_untraced_row_and_no_unlisted_hand_entry ____
+
+    def test_the_committed_tree_has_no_untraced_row_and_no_unlisted_hand_entry():
+        c = pc.census()
+        hl = pc._j(pc.HAND_LIST)
+>       assert pc.problems(c, hl) == []
+E       AssertionError: assert ['HAND_ENTERE...d.json)', ...] == []
+E         
+E         Left contains 8 more items, first extra item: 'HAND_ENTERED served dapagliflozin-hfpef-hosp|Adverse events|PMID 34711976 is not on the burn-down list (registry/provenance_hand_entered.json)'
+E         Use -v to get more diff
+
+tests\test_provenance_census.py:40: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_provenance_census.py::test_the_committed_tree_has_no_untraced_row_and_no_unlisted_hand_entry
+1 failed, 135 passed, 3 xfailed in 403.91s (0:06:43)
+
+FINAL VERIFICATION ROUND 2
+python -m pytest -q tests/test_b1_r2.py tests/test_extract_b1_typed.py tests/test_extract_class.py tests/test_extract_values.py tests/test_regex_freeze.py tests/test_m2_battery.py tests/test_provenance_census.py --basetemp ./.codex_logs/pt
+........................................................................ [ 50%]
+..................................xxx................................... [100%]
+141 passed, 3 xfailed in 381.68s (0:06:21)

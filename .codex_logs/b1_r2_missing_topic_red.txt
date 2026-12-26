@@ -1,0 +1,50 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+________________ test_missing_source_refuses_one_row_in_topic _________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000020F709E1E00>
+
+    def test_missing_source_refuses_one_row_in_topic(monkeypatch):
+        from harness import typed_routes
+        original = typed_routes.extract_bound
+        def missing(slug, outcome, pid, **kw):
+            if pid == '39529939':
+                raise FileNotFoundError('missing held source plant')
+            return original(slug, outcome, pid, **kw)
+        monkeypatch.setattr(typed_routes, 'extract_bound', missing)
+        built.cache_clear()
+        outcome = built('probiotics-aad-prevention', 'Any adverse events')
+>       row = next(r for r in outcome['absent'] if r['id'] == 'PMID 39529939')
+                              ^^^^^^^^^^^^^^^^^
+E       KeyError: 'absent'
+
+tests\test_extract_b1_typed.py:140: KeyError
+=========================== short test summary info ===========================
+FAILED tests/test_extract_b1_typed.py::test_missing_source_refuses_one_row_in_topic
+1 failed in 55.60s
+
+CORRECTED OUTPUT-KEY PLANT
+F                                                                        [100%]
+================================== FAILURES ===================================
+________________ test_missing_source_refuses_one_row_in_topic _________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001C4338D1E00>
+
+    def test_missing_source_refuses_one_row_in_topic(monkeypatch):
+        from harness import typed_routes
+        original = typed_routes.extract_bound
+        def missing(slug, outcome, pid, **kw):
+            if pid == '39529939':
+                raise FileNotFoundError('missing held source plant')
+            return original(slug, outcome, pid, **kw)
+        monkeypatch.setattr(typed_routes, 'extract_bound', missing)
+        built.cache_clear()
+        outcome = built('probiotics-aad-prevention', 'Any adverse events')
+        row = next(r for r in outcome['declared_absent_trials'] if r['id'] == 'PMID 39529939')
+>       assert row['typed_refusal'] and 'missing held source plant' in row['reason']
+E       assert (False)
+
+tests\test_extract_b1_typed.py:141: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_extract_b1_typed.py::test_missing_source_refuses_one_row_in_topic
+1 failed in 53.49s

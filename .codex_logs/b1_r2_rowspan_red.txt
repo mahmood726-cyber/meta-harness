@@ -1,0 +1,26 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+_______________________________ test_r2_rowspan _______________________________
+
+    def test_r2_rowspan():
+        key = ('melatonin-primary-insomnia-sol','Adverse events','20712869')
+        text = (ROOT/f'cache/{key[0]}/ft_{key[2]}.txt').read_text(encoding='utf-8')
+        t = next(t for t in re.findall(r'<table-wrap\b.*?</table-wrap>',text,re.S) if '<label>Table 8</label>' in t)
+        h = re.search(r'<thead>.*?</thead>',t,re.S).group()
+        changed = '<tr><th rowspan="3">Category of AE</th><th colspan="2">Treatment period</th><th colspan="2">Extension period</th></tr><tr><th colspan="4"><hr/></th></tr><tr><th>PRM</th><th>Placebo</th><th>PRM</th><th>Placebo</th></tr>'
+        text = t.replace(h,'<thead>'+changed+'</thead>')
+        got,_ = read_row(text, **tr.ROUTES[key])
+>       assert got == dict(ai=136,n1i=394,ci=142,n2i=395)
+E       AssertionError: assert {'ai': 142, '...5, 'n2i': 394} == {'ai': 136, '...4, 'n2i': 395}
+E         
+E         Differing items:
+E         {'ai': 142} != {'ai': 136}
+E         {'n2i': 394} != {'n2i': 395}
+E         {'ci': 136} != {'ci': 142}
+E         {'n1i': 395} != {'n1i': 394}
+E         Use -v to get more diff
+
+tests\test_b1_r2.py:42: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_b1_r2.py::test_r2_rowspan - AssertionError: assert {'ai': 1...
+1 failed in 9.66s

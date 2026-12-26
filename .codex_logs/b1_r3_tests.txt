@@ -1,0 +1,92 @@
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\python.exe -m pytest -q tests/test_b1_known_limits.py tests/test_b1_r2.py tests/test_extract_b1_typed.py tests/test_extract_class.py tests/test_extract_values.py tests/test_m2_battery.py tests/test_provenance_census.py tests/test_regex_freeze.py --basetemp ./.codex_logs/pt3
+Fxxxxxx.......................................................F......... [ 45%]
+........................................................................ [ 91%]
+..........xxx                                                            [100%]
+================================== FAILURES ===================================
+__________________________ test_dual_n_label_after_n __________________________
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError, reason='KNOWN LIMIT (b1 r3, review closed at three rounds): P1-3 dual-N label after its N')
+    def test_dual_n_label_after_n():
+>       got = read(table(header('N=100 randomised; N=99 safety'), ZERO_ROW))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_b1_known_limits.py:34: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_b1_known_limits.py:20: in read
+    return read_row(text, table_label='T', row_label='Any AE',
+harness\table_rows.py:124: in read_row
+    ni, nc = denominator(ii), denominator(ci)
+             ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+i = 1
+
+    def denominator(i):
+        nonlocal denom_span
+        matches = list(re.finditer(r"\b[Nn]\s*=\s*(\d+)", armrow[i]))
+        if len(matches) == 1:
+            return int(matches[0][1])
+        if matches:
+            ae = re.search(r"adverse|\bAEs?\b|TEAEs?", row_label + " " + (group or ""), re.I)
+            wanted = analysis_set or ("safety" if ae else "randomised")
+            if "safety" in wanted.lower():
+                pattern = r"safety"
+            elif re.search(r"randomi[sz]ed|\bITT\b|intention.to.treat", wanted, re.I):
+                pattern = r"randomi[sz]ed|\bITT\b|intention.to.treat"
+            else:
+                raise ValueError("ANALYSIS_DENOMINATOR_AMBIGUOUS")
+            selected_n = []
+            for j, m in enumerate(matches):
+                label = armrow[i][matches[j-1].end() if j else 0:m.start()]
+                if re.search(pattern, label, re.I):
+                    selected_n.append(int(m[1]))
+            if len(selected_n) != 1:
+>               raise ValueError("ANALYSIS_DENOMINATOR_AMBIGUOUS")
+E               ValueError: ANALYSIS_DENOMINATOR_AMBIGUOUS
+
+harness\table_rows.py:117: ValueError
+_____ test_pinned_route_build_refusal[unregistered-TYPED_ROUTE_UNPINNED] ______
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000002B0F0920DE0>
+tmp_path = WindowsPath('F:/captain3-ext/.codex_logs/pt3/test_pinned_route_build_refusa0')
+mutation = 'unregistered', reason = 'TYPED_ROUTE_UNPINNED'
+
+    @pytest.mark.parametrize("mutation,reason", [
+        ("unregistered", "TYPED_ROUTE_UNPINNED"),
+        ("missing", "TYPED_ROUTE_UNPINNED"),
+        ("value", "TYPED_ROUTE_VALUE_MISMATCH"),
+    ])
+    def test_pinned_route_build_refusal(monkeypatch, tmp_path, mutation, reason):
+        from harness import typed_routes as tr
+        key = ("probiotics-aad-prevention", "Any adverse events", "39529939")
+        data = read("tests/fixtures/b1_served_values_0d95190c29.json")
+        if mutation == "unregistered":
+            key = (key[0], key[1], "unregistered-test-route")
+            monkeypatch.setitem(tr.ROUTES, key, {"route": "sentence_counts"})
+        else:
+            outcome = next(o for o in data["reviews"][key[0]]["outcomes"] if o["name"] == key[1])
+            row = next(t for t in outcome["trials"] if t["id"] == "PMID " + key[2])
+            if mutation == "missing":
+                outcome["trials"].remove(row)
+            else:
+                row["ai"] += 1
+        fixture = tmp_path / "pinned.json"
+        fixture.write_text(json.dumps(data), encoding="utf-8")
+        monkeypatch.setattr(tr, "PINNED_VALUES", fixture)
+        built.cache_clear()
+        try:
+            result = built(*key[:2])
+>           row = next(r for r in result["declared_absent_trials"] if r["id"] == "PMID " + key[2])
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           StopIteration
+
+tests\test_extract_b1_typed.py:172: StopIteration
+=========================== short test summary info ===========================
+FAILED tests/test_b1_known_limits.py::test_dual_n_label_after_n - ValueError:...
+FAILED tests/test_extract_b1_typed.py::test_pinned_route_build_refusal[unregistered-TYPED_ROUTE_UNPINNED]
+2 failed, 146 passed, 9 xfailed in 525.51s (0:08:45)
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\python.exe -m pytest -q tests/test_b1_known_limits.py tests/test_b1_r2.py tests/test_extract_b1_typed.py tests/test_extract_class.py tests/test_extract_values.py tests/test_m2_battery.py tests/test_provenance_census.py tests/test_regex_freeze.py --basetemp ./.codex_logs/pt3
+xxxxxxx................................................................. [ 45%]
+........................................................................ [ 91%]
+..........xxx                                                            [100%]
+147 passed, 10 xfailed in 652.61s (0:10:52)

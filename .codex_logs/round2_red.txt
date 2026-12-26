@@ -1,0 +1,30 @@
+>           raise SystemExit(f"REFUSED tracker {topic}: {exc}") from exc
+E           SystemExit: REFUSED tracker tocilizumab-covid19-mortality: N 19 -> 7; lost_ids=["COVIDSTORM", "COVINTOC", "COVITOZ", "EMPACTA", "HMO-020-0224", "ImmCoVA", "PreToVid", "RECOVERY", "REMAP-CAP", "REMDACTA", "TOCIBRAS", "TOCOVID"]; base_sha256=552c208ffc170062328cb3ca531f86c45241d8116a56ae77663294966108f2e7
+
+harness\tracker_ratchet.py:102: SystemExit
+_________ test_r2_P2_1_writer_and_check_print_the_same_normalised_sha _________
+
+regen = ({'N_comparator_trials': 19, 'N_eligible': 19, 'added_comparator_rows': [], 'basis': "g1/tocilizumab.py (lane g1/tocil....run at 0x0000015101CBDD00>, WindowsPath('F:/claude-temp/pytest-of-mahmo/pytest-3671/test_r2_P2_1_writer_and_check_0'))
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000151009A18D0>
+
+    def test_r2_P2_1_writer_and_check_print_the_same_normalised_sha(regen, monkeypatch):
+        from harness import tracker_ratchet as ratchet
+        old, path, run, root = regen
+        lf = SOURCE.read_bytes()
+        path.write_bytes(lf.replace(b'\n', b'\r\n'))
+        with pytest.raises(SystemExit) as exc:
+            run(reduced(old))
+        want = 'base_sha256=' + hashlib.sha256(lf).hexdigest()
+>       assert want in str(exc.value)
+E       assert 'base_sha256=3fb43ae2ab50e5dfe7d4c26c7760cfa350aecf71d54324dce94b8e791d252b90' in 'REFUSED tracker tocilizumab-covid19-mortality: N 19 -> 7; lost_ids=["COVIDSTORM", "COVINTOC", "COVITOZ", "EMPACTA", "...CAP", "REMDACTA", "TOCIBRAS", "TOCOVID"]; base_sha256=552c208ffc170062328cb3ca531f86c45241d8116a56ae77663294966108f2e7'
+E        +  where 'REFUSED tracker tocilizumab-covid19-mortality: N 19 -> 7; lost_ids=["COVIDSTORM", "COVINTOC", "COVITOZ", "EMPACTA", "...CAP", "REMDACTA", "TOCIBRAS", "TOCOVID"]; base_sha256=552c208ffc170062328cb3ca531f86c45241d8116a56ae77663294966108f2e7' = str(SystemExit('REFUSED tracker tocilizumab-covid19-mortality: N 19 -> 7; lost_ids=["COVIDSTORM", "COVINTOC", "COVITOZ", "...AP", "REMDACTA", "TOCIBRAS", "TOCOVID"]; base_sha256=552c208ffc170062328cb3ca531f86c45241d8116a56ae77663294966108f2e7'))
+E        +    where SystemExit('REFUSED tracker tocilizumab-covid19-mortality: N 19 -> 7; lost_ids=["COVIDSTORM", "COVINTOC", "COVITOZ", "...AP", "REMDACTA", "TOCIBRAS", "TOCOVID"]; base_sha256=552c208ffc170062328cb3ca531f86c45241d8116a56ae77663294966108f2e7') = <ExceptionInfo SystemExit('REFUSED tracker tocilizumab-covid19-mortality: N 19 -> 7; lost_ids=["COVIDSTORM", "COVINTOC...DACTA", "TOCIBRAS", "TOCOVID"]; base_sha256=552c208ffc170062328cb3ca531f86c45241d8116a56ae77663294966108f2e7') tblen=5>.value
+
+tests\test_g1_tracker_guard.py:371: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_g1_tracker_guard.py::test_r2_P1_annotate_refuses_when_topic_lock_present
+FAILED tests/test_g1_tracker_guard.py::test_r2_P1_annotate_writes_through_guarded_writer
+FAILED tests/test_g1_tracker_guard.py::test_r2_P1_annotate_keeps_trailing_newline_convention
+FAILED tests/test_g1_tracker_guard.py::test_r2_P2_1_crlf_checkout_accepts_ack_holding_lf_blob_sha
+FAILED tests/test_g1_tracker_guard.py::test_r2_P2_1_writer_and_check_print_the_same_normalised_sha
+5 failed, 26 passed, 1 xfailed in 84.96s (0:01:24)

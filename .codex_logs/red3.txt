@@ -1,0 +1,36 @@
+FF                                                                       [100%]
+================================== FAILURES ===================================
+_________________ test_defined_as_does_not_match_lowercase_as _________________
+
+    def test_defined_as_does_not_match_lowercase_as():
+        from harness.extract import _outcome_sentences
+    
+        keyword_sentence = "Aortic stenosis (AS) was a secondary endpoint."
+        abstract = (keyword_sentence + " Mortality was recorded as 20/100 patients receiving "
+                    "treatment and 33/100 receiving placebo.")
+>       assert _outcome_sentences(abstract, ["aortic stenosis"]) == [keyword_sentence]
+E       AssertionError: assert ['Aortic sten...ing placebo.'] == ['Aortic sten...ry endpoint.']
+E         
+E         Left contains one more item: 'Mortality was recorded as 20/100 patients receiving treatment and 33/100 receiving placebo.'
+E         Use -v to get more diff
+
+tests\test_extract_defined_abbreviation.py:112: AssertionError
+_____________ test_conflicting_hf_definitions_do_not_learn_alias ______________
+
+    def test_conflicting_hf_definitions_do_not_learn_alias():
+        from harness.extract import _outcome_sentences
+    
+        keyword_sentence = "Heart failure (HF) was a secondary endpoint."
+        abstract = (keyword_sentence + " Hepatic fibrosis (HF) was also assessed. "
+                    "HF occurred in 20/100 patients receiving treatment and 33/100 receiving placebo.")
+>       assert _outcome_sentences(abstract, ["heart failure"]) == [keyword_sentence]
+E       AssertionError: assert ['Heart failu...ing placebo.'] == ['Heart failu...ry endpoint.']
+E         
+E         Left contains 2 more items, first extra item: 'Hepatic fibrosis (HF) was also assessed.'
+E         Use -v to get more diff
+
+tests\test_extract_defined_abbreviation.py:121: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_extract_defined_abbreviation.py::test_defined_as_does_not_match_lowercase_as
+FAILED tests/test_extract_defined_abbreviation.py::test_conflicting_hf_definitions_do_not_learn_alias
+2 failed, 6 deselected in 12.55s

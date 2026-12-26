@@ -1,0 +1,38 @@
+FF                                                                       [100%]
+================================== FAILURES ===================================
+_______________ test_parenthetical_adjudicated_is_not_an_alias ________________
+
+    def test_parenthetical_adjudicated_is_not_an_alias():
+        from harness.extract import _outcome_sentences
+    
+        keyword_sentence = "Hospitalization for heart failure (adjudicated) was a secondary endpoint."
+        abstract = (keyword_sentence + " Adjudicated myocardial infarction occurred in 20 patients "
+                    "receiving omarigliptin and 33 receiving placebo.")
+>       assert _outcome_sentences(abstract, ["hospitalization for heart failure"]) == [keyword_sentence]
+E       AssertionError: assert ['Hospitaliza...ing placebo.'] == ['Hospitaliza...ry endpoint.']
+E         
+E         Left contains one more item: 'Adjudicated myocardial infarction occurred in 20 patients receiving omarigliptin and 33 receiving placebo.'
+E         Use -v to get more diff
+
+tests\test_extract_defined_abbreviation.py:92: AssertionError
+________________ test_composite_dhhf_is_not_a_component_alias _________________
+
+    def test_composite_dhhf_is_not_a_component_alias():
+        from harness.extract import _outcome_sentences
+    
+        keyword_sentence = (
+            "The primary endpoint was cardiovascular death or hospitalization for heart failure (DHHF)."
+        )
+        abstract = (keyword_sentence + " DHHF occurred in 20 patients receiving omarigliptin "
+                    "and 33 receiving placebo.")
+>       assert _outcome_sentences(abstract, ["hospitalization for heart failure"]) == [keyword_sentence]
+E       AssertionError: assert ['The primary...ing placebo.'] == ['The primary...lure (DHHF).']
+E         
+E         Left contains one more item: 'DHHF occurred in 20 patients receiving omarigliptin and 33 receiving placebo.'
+E         Use -v to get more diff
+
+tests\test_extract_defined_abbreviation.py:103: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_extract_defined_abbreviation.py::test_parenthetical_adjudicated_is_not_an_alias
+FAILED tests/test_extract_defined_abbreviation.py::test_composite_dhhf_is_not_a_component_alias
+2 failed, 4 deselected in 6.68s

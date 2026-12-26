@@ -1,0 +1,19 @@
+F...                                                                     [100%]
+================================== FAILURES ===================================
+__________________ test_real_defined_hhf_prefers_reported_hr __________________
+
+topic = {'comparator_outcomes': [{'keywords': ['major adverse cardiovascular events', 'MACE', 'primary outcome', 'hazard ratio...id': '31462224', 'comparator_terms': ['placebo'], 'ctgov': {'cond': 'type 2 diabetes', 'intr': 'DPP-4 inhibitor'}, ...}
+
+    def test_real_defined_hhf_prefers_reported_hr(topic):
+        abstract = ABSTRACT
+        result = extract_hhf(abstract, topic)
+>       assert not result.get("absent"), result
+E       AssertionError: {'absent': True, 'reason': 'no percentage-corroborated arm counts or effect+CI for this outcome found in the abstract'}
+E       assert not True
+E        +  where True = <built-in method get of dict object at 0x000001F466ACFF00>('absent')
+E        +    where <built-in method get of dict object at 0x000001F466ACFF00> = {'absent': True, 'reason': 'no percentage-corroborated arm counts or effect+CI for this outcome found in the abstract'}.get
+
+tests\test_extract_defined_abbreviation.py:44: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_extract_defined_abbreviation.py::test_real_defined_hhf_prefers_reported_hr
+1 failed, 3 passed in 2.50s

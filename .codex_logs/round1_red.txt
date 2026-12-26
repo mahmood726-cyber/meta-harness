@@ -1,0 +1,40 @@
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\json\__init__.py:352: in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\json\decoder.py:345: in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <json.decoder.JSONDecoder object at 0x000002106D433770>, s = '', idx = 0
+
+    def raw_decode(self, s, idx=0):
+        """Decode a JSON document from ``s`` (a ``str`` beginning with
+        a JSON document) and return a 2-tuple of the Python
+        representation and the index in ``s`` where the document ended.
+    
+        This can be used to decode a JSON document from a string that may
+        have extraneous data at the end.
+    
+        """
+        try:
+            obj, end = self.scan_once(s, idx)
+        except StopIteration as err:
+>           raise JSONDecodeError("Expecting value", s, err.value) from None
+E           json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\json\decoder.py:363: JSONDecodeError
+=========================== short test summary info ===========================
+FAILED tests/test_g1_tracker_guard.py::test_r1_ack_bound_to_base_sha256_mismatch_refused
+FAILED tests/test_g1_tracker_guard.py::test_r1_ack_without_base_sha256_refused
+FAILED tests/test_g1_tracker_guard.py::test_r1_ack_not_replayable_after_base_changes
+FAILED tests/test_g1_tracker_guard.py::test_r1_count_must_equal_trial_rows - ...
+FAILED tests/test_g1_tracker_guard.py::test_r1_non_dict_row_clean_refusal - A...
+FAILED tests/test_g1_tracker_guard.py::test_r1_stale_lock_names_path_and_is_kept
+FAILED tests/test_g1_tracker_guard.py::test_r1_unchanged_regeneration_byte_identical
+FAILED tests/test_g1_tracker_guard.py::test_r1_new_file_has_no_trailing_newline
+FAILED tests/test_g1_tracker_guard.py::test_r1_refusal_prefix_emitted_once - ...
+FAILED tests/test_g1_tracker_guard.py::test_r1_writer_default_param - TypeErr...
+FAILED tests/test_g1_tracker_guard.py::test_r1_sglt2_keeps_default_str - Asse...
+FAILED tests/test_g1_tracker_guard.py::test_r1_comment_on_ignores_lock_files
+12 failed, 10 passed in 30.97s

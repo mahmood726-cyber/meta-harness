@@ -1,0 +1,57 @@
+.FF                                                                      [100%]
+================================== FAILURES ===================================
+______________________ test_r3_other_outcome_not_reused _______________________
+
+    def test_r3_other_outcome_not_reused():
+        s='Diarrhoea occurred in 30/100 (30%) probiotic and 10/100 (10%) placebo patients, and nausea in 5/100 (5%) and 2/100 (2%), respectively.'
+        got=extract.extract_trial(s,['nausea'],['probiotic'],['placebo'])
+>       assert got.get('absent')
+E       AssertionError: assert None
+E        +  where None = <built-in method get of dict object at 0x00000293A79BE8C0>('absent')
+E        +    where <built-in method get of dict object at 0x00000293A79BE8C0> = {'ai': 30, 'ci': 10, 'n1i': 100, 'n2i': 100, ...}.get
+
+tests\test_b1_r2.py:101: AssertionError
+________________ test_typed_replay_traces_served_legacy_value _________________
+
+    def test_typed_replay_traces_served_legacy_value():
+        from harness.provenance_class import served_class
+        data=json.loads((ROOT/'tests/fixtures/b1_served_values_0d95190c29.json').read_text())
+        slug='dapagliflozin-hfpef-hosp'
+        row=next(t for o in data['reviews'][slug]['outcomes'] if o['name']=='Adverse events' for t in o['trials'] if t['id']=='PMID 34711976')
+        row=dict(row,provenance='abstract_verified',source='legacy hand-entered value')
+>       assert served_class(row,slug,'Adverse events',lambda _:False,{},str(ROOT))[0]=='EXTRACTOR'
+E       AssertionError: assert 'HAND_ENTERED' == 'EXTRACTOR'
+E         
+E         - EXTRACTOR
+E         + HAND_ENTERED
+
+tests\test_b1_r2.py:109: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_b1_r2.py::test_r3_other_outcome_not_reused - AssertionError...
+FAILED tests/test_b1_r2.py::test_typed_replay_traces_served_legacy_value - As...
+2 failed, 1 passed in 11.76s
+FF                                                                       [100%]
+================================== FAILURES ===================================
+__________________ test_r2_generic_caption_is_not_count_type __________________
+
+    def test_r2_generic_caption_is_not_count_type():
+        h='<tr><th>Outcome</th><th>Drug N=100</th><th>Placebo N=100</th></tr>'
+        text=table(h).replace('<table>', '<caption>Adverse events</caption><table>')
+>       with pytest.raises(ValueError): read(text)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests\test_b1_r2.py:114: Failed
+____________________ test_r2_unknown_analysis_set_refuses _____________________
+
+    def test_r2_unknown_analysis_set_refuses():
+        h='<tr><th>Outcome</th><th>Drug randomised N=100; safety N=99 n (%)</th><th>Placebo randomised N=100; safety N=99 n (%)</th></tr>'
+>       with pytest.raises(ValueError): read(table(h,'0 (0.0)'),analysis_set='per protocol')
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests\test_b1_r2.py:118: Failed
+=========================== short test summary info ===========================
+FAILED tests/test_b1_r2.py::test_r2_generic_caption_is_not_count_type - Faile...
+FAILED tests/test_b1_r2.py::test_r2_unknown_analysis_set_refuses - Failed: DI...
+2 failed in 8.21s
