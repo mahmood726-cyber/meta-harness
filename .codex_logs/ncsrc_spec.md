@@ -1,0 +1,17 @@
+V15-C defect fix (captain-owned PR #101, branch v15c/enforce-2026-10-13). PLANT FIRST for each item: failing test, record red in ./.codex_logs/ncsrc_red.txt, then fix, then green.
+
+ROOT CAUSE (independent investigation, verified by execution):
+scripts/m2_pretriage.py:100-104 open_source() accepts only ids matching `PMID (\d+)` and only looks for a PubMed abstract in records.json["records"]. Every row keyed by an NCT id returns None, so triage() (:203-205) marks it NEEDS_OPEN_SOURCE without checking any held source; scripts/v15c_decisions.py:182-184 turns NEEDS_OPEN_SOURCE into REFUSE "no open source text held: never sent to a model". 4 of 4 NCT rows vs 0 of 73 PMID rows.
+
+FIX 1 open_source() resolves a row's held typed sources, in order, with a licence class recorded:
+  (a) ClinicalTrials.gov posted results: records.json["ctgov_results"][NCT] -> serialized PRIMARY/secondary measure text (title, paramType, per-arm values, units). Licence class PUBLIC_DOMAIN_REGISTRY (US government registry data; D8-admissible).
+  (b) a held full text via the row's family_report_id (ft_<pmid>.txt) ONLY if its licence is CC BY or CC0 by an explicit statement in the text (D8 ruling 15 Oct: an unambiguous "CC BY" statement counts; CC BY-NC/ND/SA stay refused). Record verbatim licence statement + sha256.
+  (c) else the PubMed abstract (existing behaviour).
+  If a source is held but D8-refused (e.g. tocilizumab TOCIBRAS ft_33472855.txt CC BY-NC; COVACTA ft_33631066.txt NEJM all rights reserved), triage must say NOT_ADMISSIBLE_LICENCE with the licence statement — NOT "no open source text held". Plants: NCT02417064 and NCT02422186 (esketamine-trd-madrs) resolve to (a); NCT04403685 -> NOT_ADMISSIBLE_LICENCE (CC BY-NC); NCT04320615 -> NOT_ADMISSIBLE_LICENCE (copyright).
+FIX 2 continuous outcomes: SERVED_KEYS in scripts/v15c_decisions.py and harness/enforcement.py and the served capture at scripts/m2_pretriage.py:93 gain mean1/sd1/nc1/mean2/sd2/nc2 (use the field names the served rows actually carry — grep docs/reviews/esketamine-trd-madrs/review.json). Plant: a continuous row whose snapshot equals served is ADMITTED (today `{}` makes it impossible).
+FIX 3 scripts/refresh_result_change_notices.py:26/238: the mechanism sentence comes from the row's own enforcement record (row["enforcement"] state+reason) when present; the fixed "hand-row binder" MECH text only for rows the binder actually set aside. Never say "numbers not asserted wrong" for a refused_on_evidence row. Plant on a refused_on_evidence row.
+FIX 4 harness/consumer_consistency.py:561-591 annotate_review must not overwrite an enforcement refusal's state/reason (append its finding as a separate field instead). Plant.
+FIX 5 the esketamine outcome method text on HEAD says "log ratio" pooling for an MD outcome: find the source and fix; plant.
+
+DO NOT re-run the model panel and DO NOT edit registry/v15c_decisions.json or its pinned DECISIONS_SHA256 — that needs a new signature; the captain will do it. Instead write ./.codex_logs/ncsrc_rereads.json: for each of the 4 NCT rows and esketamine PMID 31109201 / 37025256 (whose served values are ctgov_results from NCT02418585 / NCT03434041), the source that FIX 1 now resolves, its licence class, and whether every served number appears verbatim in it (execute the check).
+No builds/renders. Tests: pytest -q tests/ -k "v15c or enforcement or pretriage or result_change or consumer_consistency or notice". Do NOT commit.

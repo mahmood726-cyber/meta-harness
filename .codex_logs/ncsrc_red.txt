@@ -1,0 +1,785 @@
+FFFFFFFFFF                                                               [100%]
+================================== FAILURES ===================================
+_________________ test_pretriage_ncsrc_registry[NCT02417064] __________________
+
+rid = 'NCT02417064'
+
+    @pytest.mark.parametrize('rid', ['NCT02417064', 'NCT02422186', 'PMID 31109201', 'PMID 37025256'])
+    def test_pretriage_ncsrc_registry(rid):
+        row = next(r for r in rows() if r['id'] == rid)
+        source = pre.open_source(row)
+>       assert source is not None
+E       assert None is not None
+
+tests\test_ncsrc_v15c.py:34: AssertionError
+_________________ test_pretriage_ncsrc_registry[NCT02422186] __________________
+
+rid = 'NCT02422186'
+
+    @pytest.mark.parametrize('rid', ['NCT02417064', 'NCT02422186', 'PMID 31109201', 'PMID 37025256'])
+    def test_pretriage_ncsrc_registry(rid):
+        row = next(r for r in rows() if r['id'] == rid)
+        source = pre.open_source(row)
+>       assert source is not None
+E       assert None is not None
+
+tests\test_ncsrc_v15c.py:34: AssertionError
+________________ test_pretriage_ncsrc_registry[PMID 31109201] _________________
+
+rid = 'PMID 31109201'
+
+    @pytest.mark.parametrize('rid', ['NCT02417064', 'NCT02422186', 'PMID 31109201', 'PMID 37025256'])
+    def test_pretriage_ncsrc_registry(rid):
+        row = next(r for r in rows() if r['id'] == rid)
+        source = pre.open_source(row)
+        assert source is not None
+>       assert source.licence_class == 'PUBLIC_DOMAIN_REGISTRY'
+               ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'tuple' object has no attribute 'licence_class'
+
+tests\test_ncsrc_v15c.py:35: AttributeError
+________________ test_pretriage_ncsrc_registry[PMID 37025256] _________________
+
+rid = 'PMID 37025256'
+
+    @pytest.mark.parametrize('rid', ['NCT02417064', 'NCT02422186', 'PMID 31109201', 'PMID 37025256'])
+    def test_pretriage_ncsrc_registry(rid):
+        row = next(r for r in rows() if r['id'] == rid)
+        source = pre.open_source(row)
+        assert source is not None
+>       assert source.licence_class == 'PUBLIC_DOMAIN_REGISTRY'
+               ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'tuple' object has no attribute 'licence_class'
+
+tests\test_ncsrc_v15c.py:35: AttributeError
+_________ test_pretriage_ncsrc_refused_licence[NCT04403685-CC BY-NC] __________
+
+rid = 'NCT04403685', licence = 'CC BY-NC'
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000172B31106B0>
+
+    @pytest.mark.parametrize('rid,licence', [('NCT04403685', 'CC BY-NC'), ('NCT04320615', 'COPYRIGHT')])
+    def test_pretriage_ncsrc_refused_licence(rid, licence, monkeypatch):
+        monkeypatch.setattr(pre.mcl, 'call', lambda *a, **k: pytest.fail('no model calls'))
+        row = next(r for r in rows() if r['id'] == rid)
+        result = pre.triage(row, '')
+>       assert result['state'] == 'NOT_ADMISSIBLE_LICENCE'
+E       AssertionError: assert 'NEEDS_OPEN_SOURCE' == 'NOT_ADMISSIBLE_LICENCE'
+E         
+E         - NOT_ADMISSIBLE_LICENCE
+E         + NEEDS_OPEN_SOURCE
+
+tests\test_ncsrc_v15c.py:44: AssertionError
+_________ test_pretriage_ncsrc_refused_licence[NCT04320615-COPYRIGHT] _________
+
+rid = 'NCT04320615', licence = 'COPYRIGHT'
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000172B30D9350>
+
+    @pytest.mark.parametrize('rid,licence', [('NCT04403685', 'CC BY-NC'), ('NCT04320615', 'COPYRIGHT')])
+    def test_pretriage_ncsrc_refused_licence(rid, licence, monkeypatch):
+        monkeypatch.setattr(pre.mcl, 'call', lambda *a, **k: pytest.fail('no model calls'))
+        row = next(r for r in rows() if r['id'] == rid)
+        result = pre.triage(row, '')
+>       assert result['state'] == 'NOT_ADMISSIBLE_LICENCE'
+E       AssertionError: assert 'NEEDS_OPEN_SOURCE' == 'NOT_ADMISSIBLE_LICENCE'
+E         
+E         - NOT_ADMISSIBLE_LICENCE
+E         + NEEDS_OPEN_SOURCE
+
+tests\test_ncsrc_v15c.py:44: AssertionError
+_________________ test_enforcement_ncsrc_continuous_snapshot __________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000172B30D9950>
+
+    def test_enforcement_ncsrc_continuous_snapshot(monkeypatch):
+        row = next(r for r in rows() if r['id'] == 'PMID 31109201')
+        row['endpoint_admissibility'] = 'UNBOUND_LEGACY'
+        decision = dict(row, decision='ADMIT', basis='test snapshot')
+        monkeypatch.setattr(enforcement, 'decisions', lambda path: {(row['slug'], row['outcome'], row['id']): decision})
+        kept, absent = enforcement.apply(row['slug'], {'name': row['outcome']}, [row])
+>       assert not absent and kept[0]['endpoint_admissibility'] == 'SIGNED_BINDING'
+E       AssertionError: assert (not [{'absent_kind': 'machine_absent', 'candidate_tuple': {'scale': 'MD'}, 'endpoint_admissibility': 'ENDPOINT_UNBOUND', 'endpoint_binding': 'unbound_legacy', ...}])
+
+tests\test_ncsrc_v15c.py:54: AssertionError
+_________________ test_result_change_ncsrc_evidence_mechanism _________________
+
+    def test_result_change_ncsrc_evidence_mechanism():
+        row = {'id': 'test', 'state': 'REFUSED_ON_EVIDENCE', 'reason': 'different endpoint',
+               'absent_kind': 'refused_on_evidence',
+               'enforcement': {'decision': 'REFUSE', 'basis': 'signed different endpoint'}}
+        text = notices._reason(['test'], {'test': row})
+>       assert 'signed different endpoint' in text
+E       AssertionError: assert 'signed different endpoint' in 'test set aside (REFUSED_ON_EVIDENCE): different endpoint. Mechanism: the hand-row binder landing (m2/bind-hand-rows) ...or sets it aside; a set-aside trial stays eligible evidence awaiting adjudication; the numbers are not asserted wrong.'
+
+tests\test_ncsrc_v15c.py:64: AssertionError
+______________ test_consumer_consistency_ncsrc_preserves_refusal ______________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000172B31609B0>
+
+    def test_consumer_consistency_ncsrc_preserves_refusal(monkeypatch):
+        row = {'id': 'test', 'state': 'REFUSED_ON_EVIDENCE', 'reason_code': 'RESULT_INCOMPATIBLE',
+               'reason': 'signed different endpoint', 'enforcement': {'decision': 'REFUSE'}}
+        review = {'outcomes': [{'name': 'test', 'declared_absent_trials': [row]}]}
+        monkeypatch.setattr(cc, 'outcome_source_candidate', lambda *a: {
+            'source_has_value': True, 'reason_code': cc.KNOWN_REPORTED_NOT_YET_EXTRACTED, 'source_span': 'held value'})
+        cc.annotate_review(review, 'test', {'primary_outcome': {'name': 'test'}}, {})
+>       assert row['state'] == 'REFUSED_ON_EVIDENCE' and row['reason'] == 'signed different endpoint'
+E       AssertionError: assert ('EXTRACTION_DEBT' == 'REFUSED_ON_EVIDENCE'
+E         
+E         - REFUSED_ON_EVIDENCE
+E         + EXTRACTION_DEBT)
+
+tests\test_ncsrc_v15c.py:75: AssertionError
+____________________ test_pretriage_ncsrc_empty_md_method _____________________
+
+    def test_pretriage_ncsrc_empty_md_method():
+        spec = json.loads((ROOT / 'topics/esketamine-trd-madrs.json').read_text(encoding='utf-8'))['primary_outcome']
+        out = pipeline._build_outcome(spec, 'continuous', [], {}, [], [])
+>       assert out['method'] == synth.method_text(spec['estimand'])
+E       AssertionError: assert 'Random-effec...ginate here).' == 'Random-effec...(measure=MD).'
+E         
+E         - Random-effects inverse-variance on the mean difference (raw/additive scale, no log transform); Paule-Mandel tau^2; HKSJ 95% CI on t_{k-1} (variance floor max(1,Q/(k-1))); prediction interval mu +/- t_{k-1}*sqrt(tau2+se^2). Validated vs metafor 5.0.1 (this canonical code path; every rendered interval is gate-checked to originate here). (measure=MD).
+E         ?                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^                                                                                                                                  ...
+E         
+E         ...Full output truncated (3 lines hidden), use '-vv' to show
+
+tests\test_ncsrc_v15c.py:82: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_ncsrc_v15c.py::test_pretriage_ncsrc_registry[NCT02417064]
+FAILED tests/test_ncsrc_v15c.py::test_pretriage_ncsrc_registry[NCT02422186]
+FAILED tests/test_ncsrc_v15c.py::test_pretriage_ncsrc_registry[PMID 31109201]
+FAILED tests/test_ncsrc_v15c.py::test_pretriage_ncsrc_registry[PMID 37025256]
+FAILED tests/test_ncsrc_v15c.py::test_pretriage_ncsrc_refused_licence[NCT04403685-CC BY-NC]
+FAILED tests/test_ncsrc_v15c.py::test_pretriage_ncsrc_refused_licence[NCT04320615-COPYRIGHT]
+FAILED tests/test_ncsrc_v15c.py::test_enforcement_ncsrc_continuous_snapshot
+FAILED tests/test_ncsrc_v15c.py::test_result_change_ncsrc_evidence_mechanism
+FAILED tests/test_ncsrc_v15c.py::test_consumer_consistency_ncsrc_preserves_refusal
+FAILED tests/test_ncsrc_v15c.py::test_pretriage_ncsrc_empty_md_method - Asser...
+10 failed in 58.68s
+
+ADDITIONAL CONTINUOUS BIND PLANT AND FIRST FIX CHECK
+..........F.EEEEE                                                        [100%]
+=================================== ERRORS ====================================
+_ ERROR at setup of test_pretriage_ncsrc_explicit_licence[This article is licensed under CC BY 4.0.-True] _
+
+cls = <class '_pytest.runner.CallInfo'>
+func = <function call_and_report.<locals>.<lambda> at 0x000002D8CE643240>
+when = 'setup'
+reraise = (<class '_pytest.outcomes.Exit'>, <class 'KeyboardInterrupt'>)
+
+    @classmethod
+    def from_call(
+        cls,
+        func: Callable[[], TResult],
+        when: Literal["collect", "setup", "call", "teardown"],
+        reraise: type[BaseException] | tuple[type[BaseException], ...] | None = None,
+    ) -> CallInfo[TResult]:
+        """Call func, wrapping the result in a CallInfo.
+    
+        :param func:
+            The function to call. Called without arguments.
+        :type func: Callable[[], _pytest.runner.TResult]
+        :param when:
+            The phase in which the function is called.
+        :param reraise:
+            Exception or exceptions that shall propagate if raised by the
+            function, instead of being wrapped in the CallInfo.
+        """
+        excinfo = None
+        instant = timing.Instant()
+        try:
+>           result: TResult | None = func()
+                                     ^^^^^^
+
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:353: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:245: in <lambda>
+    lambda: runtest_hook(item=item, **kwds),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_hooks.py:512: in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_manager.py:120: in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\logging.py:843: in pytest_runtest_setup
+    yield
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\capture.py:895: in pytest_runtest_setup
+    return (yield)
+            ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:165: in pytest_runtest_setup
+    item.session._setupstate.setup(item)
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:523: in setup
+    col.setup()
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\python.py:1723: in setup
+    self._request._fillfixtures()
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:707: in _fillfixtures
+    item.funcargs[argname] = self.getfixturevalue(argname)
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:539: in getfixturevalue
+    fixturedef = self._get_active_fixturedef(argname)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:627: in _get_active_fixturedef
+    fixturedef.execute(request=subrequest)
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:1110: in execute
+    result: FixtureValue = ihook.pytest_fixture_setup(
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_hooks.py:512: in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_manager.py:120: in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_callers.py:53: in run_old_style_hookwrapper
+    return result.get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_callers.py:38: in run_old_style_hookwrapper
+    res = yield
+          ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\setuponly.py:36: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:1202: in pytest_fixture_setup
+    result = call_fixture_func(fixturefunc, request, kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:908: in call_fixture_func
+    fixture_result = next(generator)
+                     ^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:289: in tmp_path
+    path = _mk_tmp(request, tmp_path_factory)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:276: in _mk_tmp
+    return factory.mktemp(name, numbered=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:131: in mktemp
+    basename = self._ensure_relative_to_basetemp(basename)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:112: in _ensure_relative_to_basetemp
+    if (self.getbasetemp() / basename).resolve().parent != self.getbasetemp():
+        ^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:208: in getbasetemp
+    basetemp = make_numbered_dir_with_cleanup(
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:407: in make_numbered_dir_with_cleanup
+    raise e
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:388: in make_numbered_dir_with_cleanup
+    p = make_numbered_dir(root, prefix, mode)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:229: in make_numbered_dir
+    max_existing = max(map(parse_num, find_suffixes(root, prefix)), default=-1)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:188: in extract_suffixes
+    for entry in iter:
+                 ^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+root = WindowsPath('F:/captain3-tmp/pytest-of-mahmo'), prefix = 'pytest-'
+
+    def find_prefixed(root: Path, prefix: str) -> Iterator[os.DirEntry[str]]:
+        """Find all elements in root that begin with the prefix, case-insensitive."""
+        l_prefix = prefix.lower()
+>       for x in os.scandir(root):
+                 ^^^^^^^^^^^^^^^^
+E       PermissionError: [WinError 5] Access is denied: 'F:\\captain3-tmp\\pytest-of-mahmo'
+
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:176: PermissionError
+_ ERROR at setup of test_pretriage_ncsrc_explicit_licence[This article is licensed under CC0.-True] _
+
+cls = <class '_pytest.runner.CallInfo'>
+func = <function call_and_report.<locals>.<lambda> at 0x000002D8CF52BE20>
+when = 'setup'
+reraise = (<class '_pytest.outcomes.Exit'>, <class 'KeyboardInterrupt'>)
+
+    @classmethod
+    def from_call(
+        cls,
+        func: Callable[[], TResult],
+        when: Literal["collect", "setup", "call", "teardown"],
+        reraise: type[BaseException] | tuple[type[BaseException], ...] | None = None,
+    ) -> CallInfo[TResult]:
+        """Call func, wrapping the result in a CallInfo.
+    
+        :param func:
+            The function to call. Called without arguments.
+        :type func: Callable[[], _pytest.runner.TResult]
+        :param when:
+            The phase in which the function is called.
+        :param reraise:
+            Exception or exceptions that shall propagate if raised by the
+            function, instead of being wrapped in the CallInfo.
+        """
+        excinfo = None
+        instant = timing.Instant()
+        try:
+>           result: TResult | None = func()
+                                     ^^^^^^
+
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:353: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:245: in <lambda>
+    lambda: runtest_hook(item=item, **kwds),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_hooks.py:512: in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_manager.py:120: in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\logging.py:843: in pytest_runtest_setup
+    yield
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\capture.py:895: in pytest_runtest_setup
+    return (yield)
+            ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:165: in pytest_runtest_setup
+    item.session._setupstate.setup(item)
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:523: in setup
+    col.setup()
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\python.py:1723: in setup
+    self._request._fillfixtures()
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:707: in _fillfixtures
+    item.funcargs[argname] = self.getfixturevalue(argname)
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:539: in getfixturevalue
+    fixturedef = self._get_active_fixturedef(argname)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:627: in _get_active_fixturedef
+    fixturedef.execute(request=subrequest)
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:1110: in execute
+    result: FixtureValue = ihook.pytest_fixture_setup(
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_hooks.py:512: in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_manager.py:120: in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_callers.py:53: in run_old_style_hookwrapper
+    return result.get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_callers.py:38: in run_old_style_hookwrapper
+    res = yield
+          ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\setuponly.py:36: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:1202: in pytest_fixture_setup
+    result = call_fixture_func(fixturefunc, request, kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:908: in call_fixture_func
+    fixture_result = next(generator)
+                     ^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:289: in tmp_path
+    path = _mk_tmp(request, tmp_path_factory)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:276: in _mk_tmp
+    return factory.mktemp(name, numbered=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:131: in mktemp
+    basename = self._ensure_relative_to_basetemp(basename)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:112: in _ensure_relative_to_basetemp
+    if (self.getbasetemp() / basename).resolve().parent != self.getbasetemp():
+        ^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:208: in getbasetemp
+    basetemp = make_numbered_dir_with_cleanup(
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:407: in make_numbered_dir_with_cleanup
+    raise e
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:388: in make_numbered_dir_with_cleanup
+    p = make_numbered_dir(root, prefix, mode)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:229: in make_numbered_dir
+    max_existing = max(map(parse_num, find_suffixes(root, prefix)), default=-1)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:188: in extract_suffixes
+    for entry in iter:
+                 ^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+root = WindowsPath('F:/captain3-tmp/pytest-of-mahmo'), prefix = 'pytest-'
+
+    def find_prefixed(root: Path, prefix: str) -> Iterator[os.DirEntry[str]]:
+        """Find all elements in root that begin with the prefix, case-insensitive."""
+        l_prefix = prefix.lower()
+>       for x in os.scandir(root):
+                 ^^^^^^^^^^^^^^^^
+E       PermissionError: [WinError 5] Access is denied: 'F:\\captain3-tmp\\pytest-of-mahmo'
+
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:176: PermissionError
+_ ERROR at setup of test_pretriage_ncsrc_explicit_licence[This article is licensed under CC BY-ND.-False] _
+
+cls = <class '_pytest.runner.CallInfo'>
+func = <function call_and_report.<locals>.<lambda> at 0x000002D8CE5FB740>
+when = 'setup'
+reraise = (<class '_pytest.outcomes.Exit'>, <class 'KeyboardInterrupt'>)
+
+    @classmethod
+    def from_call(
+        cls,
+        func: Callable[[], TResult],
+        when: Literal["collect", "setup", "call", "teardown"],
+        reraise: type[BaseException] | tuple[type[BaseException], ...] | None = None,
+    ) -> CallInfo[TResult]:
+        """Call func, wrapping the result in a CallInfo.
+    
+        :param func:
+            The function to call. Called without arguments.
+        :type func: Callable[[], _pytest.runner.TResult]
+        :param when:
+            The phase in which the function is called.
+        :param reraise:
+            Exception or exceptions that shall propagate if raised by the
+            function, instead of being wrapped in the CallInfo.
+        """
+        excinfo = None
+        instant = timing.Instant()
+        try:
+>           result: TResult | None = func()
+                                     ^^^^^^
+
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:353: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:245: in <lambda>
+    lambda: runtest_hook(item=item, **kwds),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_hooks.py:512: in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_manager.py:120: in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\logging.py:843: in pytest_runtest_setup
+    yield
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\capture.py:895: in pytest_runtest_setup
+    return (yield)
+            ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:165: in pytest_runtest_setup
+    item.session._setupstate.setup(item)
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:523: in setup
+    col.setup()
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\python.py:1723: in setup
+    self._request._fillfixtures()
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:707: in _fillfixtures
+    item.funcargs[argname] = self.getfixturevalue(argname)
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:539: in getfixturevalue
+    fixturedef = self._get_active_fixturedef(argname)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:627: in _get_active_fixturedef
+    fixturedef.execute(request=subrequest)
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:1110: in execute
+    result: FixtureValue = ihook.pytest_fixture_setup(
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_hooks.py:512: in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_manager.py:120: in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_callers.py:53: in run_old_style_hookwrapper
+    return result.get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_callers.py:38: in run_old_style_hookwrapper
+    res = yield
+          ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\setuponly.py:36: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:1202: in pytest_fixture_setup
+    result = call_fixture_func(fixturefunc, request, kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:908: in call_fixture_func
+    fixture_result = next(generator)
+                     ^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:289: in tmp_path
+    path = _mk_tmp(request, tmp_path_factory)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:276: in _mk_tmp
+    return factory.mktemp(name, numbered=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:131: in mktemp
+    basename = self._ensure_relative_to_basetemp(basename)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:112: in _ensure_relative_to_basetemp
+    if (self.getbasetemp() / basename).resolve().parent != self.getbasetemp():
+        ^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:208: in getbasetemp
+    basetemp = make_numbered_dir_with_cleanup(
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:407: in make_numbered_dir_with_cleanup
+    raise e
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:388: in make_numbered_dir_with_cleanup
+    p = make_numbered_dir(root, prefix, mode)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:229: in make_numbered_dir
+    max_existing = max(map(parse_num, find_suffixes(root, prefix)), default=-1)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:188: in extract_suffixes
+    for entry in iter:
+                 ^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+root = WindowsPath('F:/captain3-tmp/pytest-of-mahmo'), prefix = 'pytest-'
+
+    def find_prefixed(root: Path, prefix: str) -> Iterator[os.DirEntry[str]]:
+        """Find all elements in root that begin with the prefix, case-insensitive."""
+        l_prefix = prefix.lower()
+>       for x in os.scandir(root):
+                 ^^^^^^^^^^^^^^^^
+E       PermissionError: [WinError 5] Access is denied: 'F:\\captain3-tmp\\pytest-of-mahmo'
+
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:176: PermissionError
+_ ERROR at setup of test_pretriage_ncsrc_explicit_licence[This article is licensed under CC BY-SA.-False] _
+
+cls = <class '_pytest.runner.CallInfo'>
+func = <function call_and_report.<locals>.<lambda> at 0x000002D8CE5819E0>
+when = 'setup'
+reraise = (<class '_pytest.outcomes.Exit'>, <class 'KeyboardInterrupt'>)
+
+    @classmethod
+    def from_call(
+        cls,
+        func: Callable[[], TResult],
+        when: Literal["collect", "setup", "call", "teardown"],
+        reraise: type[BaseException] | tuple[type[BaseException], ...] | None = None,
+    ) -> CallInfo[TResult]:
+        """Call func, wrapping the result in a CallInfo.
+    
+        :param func:
+            The function to call. Called without arguments.
+        :type func: Callable[[], _pytest.runner.TResult]
+        :param when:
+            The phase in which the function is called.
+        :param reraise:
+            Exception or exceptions that shall propagate if raised by the
+            function, instead of being wrapped in the CallInfo.
+        """
+        excinfo = None
+        instant = timing.Instant()
+        try:
+>           result: TResult | None = func()
+                                     ^^^^^^
+
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:353: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:245: in <lambda>
+    lambda: runtest_hook(item=item, **kwds),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_hooks.py:512: in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_manager.py:120: in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\logging.py:843: in pytest_runtest_setup
+    yield
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\capture.py:895: in pytest_runtest_setup
+    return (yield)
+            ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:165: in pytest_runtest_setup
+    item.session._setupstate.setup(item)
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:523: in setup
+    col.setup()
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\python.py:1723: in setup
+    self._request._fillfixtures()
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:707: in _fillfixtures
+    item.funcargs[argname] = self.getfixturevalue(argname)
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:539: in getfixturevalue
+    fixturedef = self._get_active_fixturedef(argname)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:627: in _get_active_fixturedef
+    fixturedef.execute(request=subrequest)
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:1110: in execute
+    result: FixtureValue = ihook.pytest_fixture_setup(
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_hooks.py:512: in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_manager.py:120: in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_callers.py:53: in run_old_style_hookwrapper
+    return result.get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_callers.py:38: in run_old_style_hookwrapper
+    res = yield
+          ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\setuponly.py:36: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:1202: in pytest_fixture_setup
+    result = call_fixture_func(fixturefunc, request, kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:908: in call_fixture_func
+    fixture_result = next(generator)
+                     ^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:289: in tmp_path
+    path = _mk_tmp(request, tmp_path_factory)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:276: in _mk_tmp
+    return factory.mktemp(name, numbered=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:131: in mktemp
+    basename = self._ensure_relative_to_basetemp(basename)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:112: in _ensure_relative_to_basetemp
+    if (self.getbasetemp() / basename).resolve().parent != self.getbasetemp():
+        ^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:208: in getbasetemp
+    basetemp = make_numbered_dir_with_cleanup(
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:407: in make_numbered_dir_with_cleanup
+    raise e
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:388: in make_numbered_dir_with_cleanup
+    p = make_numbered_dir(root, prefix, mode)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:229: in make_numbered_dir
+    max_existing = max(map(parse_num, find_suffixes(root, prefix)), default=-1)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:188: in extract_suffixes
+    for entry in iter:
+                 ^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+root = WindowsPath('F:/captain3-tmp/pytest-of-mahmo'), prefix = 'pytest-'
+
+    def find_prefixed(root: Path, prefix: str) -> Iterator[os.DirEntry[str]]:
+        """Find all elements in root that begin with the prefix, case-insensitive."""
+        l_prefix = prefix.lower()
+>       for x in os.scandir(root):
+                 ^^^^^^^^^^^^^^^^
+E       PermissionError: [WinError 5] Access is denied: 'F:\\captain3-tmp\\pytest-of-mahmo'
+
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:176: PermissionError
+_ ERROR at setup of test_pretriage_ncsrc_explicit_licence[This article is not licensed under CC BY.-False] _
+
+cls = <class '_pytest.runner.CallInfo'>
+func = <function call_and_report.<locals>.<lambda> at 0x000002D8CE6302C0>
+when = 'setup'
+reraise = (<class '_pytest.outcomes.Exit'>, <class 'KeyboardInterrupt'>)
+
+    @classmethod
+    def from_call(
+        cls,
+        func: Callable[[], TResult],
+        when: Literal["collect", "setup", "call", "teardown"],
+        reraise: type[BaseException] | tuple[type[BaseException], ...] | None = None,
+    ) -> CallInfo[TResult]:
+        """Call func, wrapping the result in a CallInfo.
+    
+        :param func:
+            The function to call. Called without arguments.
+        :type func: Callable[[], _pytest.runner.TResult]
+        :param when:
+            The phase in which the function is called.
+        :param reraise:
+            Exception or exceptions that shall propagate if raised by the
+            function, instead of being wrapped in the CallInfo.
+        """
+        excinfo = None
+        instant = timing.Instant()
+        try:
+>           result: TResult | None = func()
+                                     ^^^^^^
+
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:353: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:245: in <lambda>
+    lambda: runtest_hook(item=item, **kwds),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_hooks.py:512: in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_manager.py:120: in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\logging.py:843: in pytest_runtest_setup
+    yield
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\capture.py:895: in pytest_runtest_setup
+    return (yield)
+            ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:165: in pytest_runtest_setup
+    item.session._setupstate.setup(item)
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\runner.py:523: in setup
+    col.setup()
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\python.py:1723: in setup
+    self._request._fillfixtures()
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:707: in _fillfixtures
+    item.funcargs[argname] = self.getfixturevalue(argname)
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:539: in getfixturevalue
+    fixturedef = self._get_active_fixturedef(argname)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:627: in _get_active_fixturedef
+    fixturedef.execute(request=subrequest)
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:1110: in execute
+    result: FixtureValue = ihook.pytest_fixture_setup(
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_hooks.py:512: in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_manager.py:120: in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_callers.py:53: in run_old_style_hookwrapper
+    return result.get_result()
+           ^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\pluggy\_callers.py:38: in run_old_style_hookwrapper
+    res = yield
+          ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\setuponly.py:36: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:1202: in pytest_fixture_setup
+    result = call_fixture_func(fixturefunc, request, kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\fixtures.py:908: in call_fixture_func
+    fixture_result = next(generator)
+                     ^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:289: in tmp_path
+    path = _mk_tmp(request, tmp_path_factory)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:276: in _mk_tmp
+    return factory.mktemp(name, numbered=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:131: in mktemp
+    basename = self._ensure_relative_to_basetemp(basename)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:112: in _ensure_relative_to_basetemp
+    if (self.getbasetemp() / basename).resolve().parent != self.getbasetemp():
+        ^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\tmpdir.py:208: in getbasetemp
+    basetemp = make_numbered_dir_with_cleanup(
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:407: in make_numbered_dir_with_cleanup
+    raise e
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:388: in make_numbered_dir_with_cleanup
+    p = make_numbered_dir(root, prefix, mode)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:229: in make_numbered_dir
+    max_existing = max(map(parse_num, find_suffixes(root, prefix)), default=-1)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:188: in extract_suffixes
+    for entry in iter:
+                 ^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+root = WindowsPath('F:/captain3-tmp/pytest-of-mahmo'), prefix = 'pytest-'
+
+    def find_prefixed(root: Path, prefix: str) -> Iterator[os.DirEntry[str]]:
+        """Find all elements in root that begin with the prefix, case-insensitive."""
+        l_prefix = prefix.lower()
+>       for x in os.scandir(root):
+                 ^^^^^^^^^^^^^^^^
+E       PermissionError: [WinError 5] Access is denied: 'F:\\captain3-tmp\\pytest-of-mahmo'
+
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\site-packages\_pytest\pathlib.py:176: PermissionError
+================================== FAILURES ===================================
+____________________ test_pretriage_ncsrc_continuous_bind _____________________
+
+    def test_pretriage_ncsrc_continuous_bind():
+        row = next(r for r in rows() if r['id'] == 'PMID 31109201')
+        source = pre.open_source(row)
+        answer = {'decision': 'BIND', 'span': source[0], 'numbers': row['served']}
+>       assert pre.check_bind(answer, source[0])[0]
+E       assert False
+
+tests\test_ncsrc_v15c.py:90: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_ncsrc_v15c.py::test_pretriage_ncsrc_continuous_bind - asser...
+ERROR tests/test_ncsrc_v15c.py::test_pretriage_ncsrc_explicit_licence[This article is licensed under CC BY 4.0.-True]
+ERROR tests/test_ncsrc_v15c.py::test_pretriage_ncsrc_explicit_licence[This article is licensed under CC0.-True]
+ERROR tests/test_ncsrc_v15c.py::test_pretriage_ncsrc_explicit_licence[This article is licensed under CC BY-ND.-False]
+ERROR tests/test_ncsrc_v15c.py::test_pretriage_ncsrc_explicit_licence[This article is licensed under CC BY-SA.-False]
+ERROR tests/test_ncsrc_v15c.py::test_pretriage_ncsrc_explicit_licence[This article is not licensed under CC BY.-False]
+1 failed, 11 passed, 5 errors in 36.48s

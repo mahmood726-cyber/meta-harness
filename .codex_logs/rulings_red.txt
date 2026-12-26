@@ -1,0 +1,144 @@
+FFFFFFF                                                                  [100%]
+================================== FAILURES ===================================
+______________________ test_v15c_dispatch_item_decisions ______________________
+
+    def test_v15c_dispatch_item_decisions():
+        doc = generator.build()
+        for i, source in enumerate(rereads(), 1):
+            row = next(r for r in doc['rows'] if (r['slug'], r['outcome'], r['id']) ==
+                       (source['slug'], source['outcome'], source['id']))
+>           assert row['ruling']['item_id'] == f'R{i}'
+                   ^^^^^^^^^^^^^
+E           KeyError: 'ruling'
+
+tests\test_v15c_dispatch_rulings.py:26: KeyError
+__________________ test_v15c_conversion_and_unchanged_madrs ___________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000203FF6D08A0>
+
+    def test_v15c_conversion_and_unchanged_madrs(monkeypatch):
+        out = outcome(monkeypatch, 'esketamine-trd-madrs')
+>       assert {k: out['result'][k] for k in ('estimate', 'ci_low', 'ci_high', 'k')} == {
+                   ^^^^^^^^^^^^^^^^
+            'estimate': -3.3436, 'ci_low': -6.0691, 'ci_high': -0.618, 'k': 4}
+E       KeyError: 'estimate'
+
+tests\test_v15c_dispatch_rulings.py:49: KeyError
+____________________ test_v15c_licence_await_single_trials ____________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000203FF9C43B0>
+
+    def test_v15c_licence_await_single_trials(monkeypatch):
+        out = outcome(monkeypatch, 'tocilizumab-covid19-mortality')
+>       assert out['result']['present'] is False
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'present'
+
+tests\test_v15c_dispatch_rulings.py:63: KeyError
+___________ test_v15c_licence_rule_does_not_touch_evidence_refusals ___________
+
+    def test_v15c_licence_rule_does_not_touch_evidence_refusals():
+        absent = [{'id':'a', 'state':'REFUSED_ON_EVIDENCE', 'enforcement':{'decision':'REFUSE',
+                   'class':'NOT_ADMISSIBLE_LICENCE', 'kind':'refused_on_evidence'}}]
+>       assert enforcement.licence_await([], absent) is None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'harness.enforcement' has no attribute 'licence_await'
+
+tests\test_v15c_dispatch_rulings.py:74: AttributeError
+_______________________ test_v15c_dispatch_blast_radius _______________________
+
+    def test_v15c_dispatch_blast_radius():
+        rows = generator.build()['rows']
+        touched = sorted({(r['slug'], r['outcome']) for r in rows if r['decision']=='REFUSE'
+                          and r.get('class')=='NOT_ADMISSIBLE_LICENCE' and r.get('kind')!='refused_on_evidence'})
+>       assert touched == [('tocilizumab-covid19-mortality','28-day all-cause mortality')]
+E       AssertionError: assert [] == [('tocilizuma...e mortality')]
+E         
+E         Right contains one more item: ('tocilizumab-covid19-mortality', '28-day all-cause mortality')
+E         Use -v to get more diff
+
+tests\test_v15c_dispatch_rulings.py:82: AssertionError
+_________________ test_v15c_dispatch_provenance_and_v6_01_ack _________________
+
+    def test_v15c_dispatch_provenance_and_v6_01_ack():
+>       doc = json.loads((ROOT / 'registry/v15c_dispatch_rulings_2026-10-16.json').read_text(encoding='utf8'))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_v15c_dispatch_rulings.py:86: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\pathlib\_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\pathlib\_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('F:/captain3-v15c/registry/v15c_dispatch_rulings_2026-10-16.json')
+mode = 'r', buffering = -1, encoding = 'utf8', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: 'F:\\captain3-v15c\\registry\\v15c_dispatch_rulings_2026-10-16.json'
+
+C:\Users\mahmo\AppData\Local\Programs\Python\Python313\Lib\pathlib\_local.py:537: FileNotFoundError
+_______________ test_served_mace_equals_the_signed_v6_01_after ________________
+
+    def test_served_mace_equals_the_signed_v6_01_after():
+        r = json.load(open(os.path.join(ROOT, "docs", "reviews", "dpp4-mace-t2d", "review.json"), encoding="utf-8"))
+        m = next(o for o in r["outcomes"] if o["name"].startswith("3-point"))
+>       assert {k: m["result"][k] for k in ("k", "estimate", "ci_low", "ci_high")} ==         {"k": 4, "estimate": 1.0007, "ci_low": 0.8998, "ci_high": 1.1129}
+E       AssertionError: assert {'ci_high': 1....0074, 'k': 3} == {'ci_high': 1....0007, 'k': 4}
+E         
+E         Differing items:
+E         {'estimate': 1.0074} != {'estimate': 1.0007}
+E         {'k': 3} != {'k': 4}
+E         {'ci_high': 1.2094} != {'ci_high': 1.1129}
+E         {'ci_low': 0.8391} != {'ci_low': 0.8998}
+E         Use -v to get more diff
+
+tests\test_served_pool_notice_admissible.py:30: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_v15c_dispatch_rulings.py::test_v15c_dispatch_item_decisions
+FAILED tests/test_v15c_dispatch_rulings.py::test_v15c_conversion_and_unchanged_madrs
+FAILED tests/test_v15c_dispatch_rulings.py::test_v15c_licence_await_single_trials
+FAILED tests/test_v15c_dispatch_rulings.py::test_v15c_licence_rule_does_not_touch_evidence_refusals
+FAILED tests/test_v15c_dispatch_rulings.py::test_v15c_dispatch_blast_radius
+FAILED tests/test_v15c_dispatch_rulings.py::test_v15c_dispatch_provenance_and_v6_01_ack
+FAILED tests/test_served_pool_notice_admissible.py::test_served_mace_equals_the_signed_v6_01_after
+7 failed in 39.99s
+
+Attribution plant before fix:
+F                                                                        [100%]
+================================== FAILURES ===================================
+_________ test_v15c_dispatch_enforcement_never_claims_mahmood_signed __________
+
+    def test_v15c_dispatch_enforcement_never_claims_mahmood_signed():
+        for source in rereads():
+            trial = dict(source['served'], id=source['id'], label=source['label'],
+                         endpoint_admissibility='UNBOUND_LEGACY')
+            kept, absent = enforcement.apply(source['slug'], {'name':source['outcome']}, [trial])
+            row = (kept + absent)[0]
+            assert row['enforcement']['ruling']['state'] == 'DECIDED_BY_DISPATCH_ON_DELEGATION'
+            assert not row['enforcement'].get('signed')
+            if absent:
+                assert row['reason'].startswith('Dispatch item ruling refusal: ')
+            else:
+>               assert row['endpoint_binding'] == 'dispatch_source_binding'
+E               AssertionError: assert 'signed_panel_binding' == 'dispatch_source_binding'
+E                 
+E                 - dispatch_source_binding
+E                 + signed_panel_binding
+
+tests\test_v15c_dispatch_rulings.py:111: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_v15c_dispatch_rulings.py::test_v15c_dispatch_enforcement_never_claims_mahmood_signed
+1 failed in 35.45s

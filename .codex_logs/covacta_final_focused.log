@@ -1,0 +1,48 @@
+..................................F..................                    [100%]
+================================== FAILURES ===================================
+______ test_PLANT_every_committed_notice_states_which_claim_it_is_making ______
+
+    def test_PLANT_every_committed_notice_states_which_claim_it_is_making():
+        """A notice must say whether it is challenging the old number or only unable to bind it. Both, per kind.
+    
+        'the numbers are not asserted wrong' is the difference between 'we cannot verify this' and 'this is wrong'.
+        Originally this test required that sentence on EVERY notice, which was right while every notice was a
+        SET-ASIDE: a trial left the pool because its number could not be bound to held bytes, so the number was
+        genuinely not challenged.
+    
+        It is false on a SUBSTITUTION. When a trial stays in the pool and contributes a different number because the
+        previous one was the wrong quantity for the outcome -- J-EMPHASIS's CV-death/HHF composite HR served as
+        all-cause mortality -- the old number IS asserted wrong, and writing 'not asserted wrong' beside it would put
+        a false sentence on a served page. Satisfying the old assertion would have required exactly that.
+    
+        So the requirement is per kind, and each kind must carry its own claim AND NOT the other one. A notice that
+        makes neither claim fails: silence about which claim is being made is the thing this plant exists to stop."""
+        NOT_WRONG = "the numbers are not asserted wrong"
+        AWAITING = "eligible evidence awaiting adjudication"
+        IS_WRONG = "was the WRONG QUANTITY for this outcome, and is asserted wrong"
+        ENTERED = "Entering trials are new evidence, not a correction"
+        LIFTED = "a new claim on the page, not a correction of a served number"
+        PRINTED = "a value printed for the same analysis replaces a re-expressed one"
+        notices = result_changes.load()
+        for n in notices:
+            where = (n["slug"], n["outcome"])
+            reason = n["reason"]
+            # A REINSTATEMENT (V8-06, 7 Oct): the entering trial was SET ASIDE by an earlier signed notice for this outcome
+            # ('eligible evidence awaiting adjudication') and this notice is that adjudication, reversing it by name. Its
+            # claim is the reversal, which result_changes.reversed_setasides verifies against the record; it must not
+            # assert the old number wrong (the set-aside already said it was not).
+            if notice_kinds.reversed_setasides(n, notices):
+                assert IS_WRONG not in reason, (where, "a reinstatement must not assert the old number wrong")
+                continue
+            # Three kinds, each with its own claim: a trial LEFT (set-aside: not asserted wrong, awaiting
+            # adjudication); a trial ENTERED (new evidence: the old number is not asserted wrong); a row's number was
+            # SUBSTITUTED with nobody leaving or entering (the old number was the wrong quantity: asserted wrong).
+            if n.get("left_pool"):
+>               assert NOT_WRONG in reason, where
+E               AssertionError: ('tocilizumab-covid19-mortality', '28-day all-cause mortality')
+E               assert 'the numbers are not asserted wrong' in 'NCT04403685 enforcement REFUSE: held source is not D8-admissible: <permissions><copyright-statement>© Author(s) (or t...uresModule/Mortality Rate at Day 28 (Week 4); sha256 955e18681bbd647ca069c6e4a44e55724640c7378902ea10b479284b9f6dc9a3.'
+
+tests\test_result_change_notice.py:250: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_result_change_notice.py::test_PLANT_every_committed_notice_states_which_claim_it_is_making
+1 failed, 52 passed in 94.45s (0:01:34)

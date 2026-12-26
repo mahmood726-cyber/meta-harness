@@ -1,0 +1,27 @@
+.............xxxx....................................................... [ 57%]
+..........x.........................F.........xxx.....                   [100%]
+================================== FAILURES ===================================
+____________ test_the_committed_decisions_are_the_generator_output ____________
+
+    def test_the_committed_decisions_are_the_generator_output():
+        """Generated, never hand-edited: the script reproduces the committed file byte for byte."""
+        import v15c_decisions as g
+        doc = g.build()
+        want = json.dumps(doc, indent=1, ensure_ascii=False) + "\n"
+        assert open(DEC, encoding="utf-8").read() == want
+>       assert (doc["n"], doc["admit"], doc["refuse"]) == (77, 64, 13)
+E       assert (77, 65, 12) == (77, 64, 13)
+E         
+E         At index 1 diff: 65 != 64
+E         Use -v to get more diff
+
+tests\test_v15c_enforcement.py:83: AssertionError
+============================== warnings summary ===============================
+tests\test_record_licence.py:107
+  F:\captain3-v15c\tests\test_record_licence.py:107: SyntaxWarning: invalid escape sequence '\s'
+    """'[^\s)]+' cut a Lancet-family DOI at its own '(' block: 10.1016/s2213-8587(25)00222-0 -> '...(25', so a CC BY text
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_v15c_enforcement.py::test_the_committed_decisions_are_the_generator_output
+1 failed, 117 passed, 6456 deselected, 8 xfailed, 1 warning in 947.83s (0:15:47)

@@ -1,0 +1,3 @@
+# Verification runtime limit
+The duplicate diagnostic execution of the requested tests/ selection exceeded its 240-second bound and was terminated by its owning runner (exit 124). Log: covacta_required_diagnostic.log.
+The original required selection completed in 947.83 seconds: 117 passed, 8 xfailed, one stale admission-count assertion failed. That assertion was updated for COVACTA admission; the affected enforcement/conversion/dispatch tests then passed (28 passed, 3 xfailed). Notice/conversion/dispatch tests also passed (53 passed). No unresolved observed assertion failure remains; a fresh green full-selection execution is not claimed.

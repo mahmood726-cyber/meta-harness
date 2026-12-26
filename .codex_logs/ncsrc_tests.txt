@@ -1,0 +1,29 @@
+.................x.....x.xx...............................x...x......... [ 39%]
+..x.................................................................F... [ 78%]
+.................................xxx....                                 [100%]
+================================== FAILURES ===================================
+_______________ test_served_mace_equals_the_signed_v6_01_after ________________
+
+    def test_served_mace_equals_the_signed_v6_01_after():
+        r = json.load(open(os.path.join(ROOT, "docs", "reviews", "dpp4-mace-t2d", "review.json"), encoding="utf-8"))
+        m = next(o for o in r["outcomes"] if o["name"].startswith("3-point"))
+>       assert {k: m["result"][k] for k in ("k", "estimate", "ci_low", "ci_high")} ==         {"k": 4, "estimate": 1.0007, "ci_low": 0.8998, "ci_high": 1.1129}
+E       AssertionError: assert {'ci_high': 1....0074, 'k': 3} == {'ci_high': 1....0007, 'k': 4}
+E         
+E         Differing items:
+E         {'estimate': 1.0074} != {'estimate': 1.0007}
+E         {'ci_low': 0.8391} != {'ci_low': 0.8998}
+E         {'k': 3} != {'k': 4}
+E         {'ci_high': 1.2094} != {'ci_high': 1.1129}
+E         Use -v to get more diff
+
+tests\test_served_pool_notice_admissible.py:30: AssertionError
+============================== warnings summary ===============================
+tests\test_record_licence.py:107
+  F:\captain3-v15c\tests\test_record_licence.py:107: SyntaxWarning: invalid escape sequence '\s'
+    """'[^\s)]+' cut a Lancet-family DOI at its own '(' block: 10.1016/s2213-8587(25)00222-0 -> '...(25', so a CC BY text
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_served_pool_notice_admissible.py::test_served_mace_equals_the_signed_v6_01_after
+1 failed, 173 passed, 6386 deselected, 10 xfailed, 1 warning in 285.30s (0:04:45)
