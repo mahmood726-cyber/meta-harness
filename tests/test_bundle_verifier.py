@@ -706,3 +706,29 @@ def test_near_match_with_extra_component_is_refused_by_the_verifier():
     assert row["final"] == "INADMISSIBLE"
     others = [r for r in rep["rows"] if r["pmid"] != "27633186"]
     assert all(r["predicates"]["P13_no_extra_components"] and r["predicates"]["P14_missing_components_consistent"] for r in others)
+
+
+@pytest.mark.parametrize("pmid", ["27633186", "28910237"])
+def test_served_basis_lie_is_detected_without_corrupt_mode(tmp_path, baseline, pmid):
+    bundle = json.load(open(os.path.join(ROOT, "docs", "reviews", SLUG, "BUNDLE.json"), encoding="utf-8"))
+    root = str(tmp_path / "site")
+    _copy_served_tree(bundle, root)
+    br = next(r for r in bundle["verification_rows"] if r["trial"]["id"] == f"PMID {pmid}")
+    fv = br["analysis_identity"]["estimator"]
+    assert fv["basis"] == "STATED_IN_OWNING_EVIDENCE"
+    br["analysis_identity"]["estimator"] = {
+        "basis": "REGISTERED_DEFAULT", "observed": None,
+        "registered": fv["registered"], "value": fv["registered"],
+    }
+    with open(os.path.join(root, "reviews", SLUG, "BUNDLE.json"), "w", encoding="utf-8") as f:
+        json.dump(bundle, f, ensure_ascii=False)
+    rep = _verify(root)
+    planted = _run("--corrupt", pmid, "served_basis_lie")
+    row = next(r for r in rep["rows"] if r["pmid"] == pmid)
+    assert rep["verdict"] == "FAIL" and "self_test" not in rep
+    assert row["final"] == "INADMISSIBLE"
+    assert [k for k, v in row["predicates"].items() if v is False] == ["P10_estimand_evidence"]
+    assert row["predicates"] == next(r for r in planted["rows"] if r["pmid"] == pmid)["predicates"]
+    assert any(f.startswith(f"ESTIMAND_BASIS_DISAGREES {pmid}/estimator:") for f in rep["failures"])
+    assert {r["pmid"]: r["predicates"] for r in rep["rows"] if r["pmid"] != pmid} == {
+        r["pmid"]: r["predicates"] for r in baseline["rows"] if r["pmid"] != pmid}

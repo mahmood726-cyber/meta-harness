@@ -985,3 +985,127 @@ def extract_meta(abstract, outcome_kws):
                 eff = {"effect": e[1], "ci_low": e[2], "ci_high": e[3], "scale": e[0], "source": s.strip()[:220]}
             break
     return {"primary": eff, "k": _parse_k(abstract)}
+
+
+def outcome_window_mismatch(declared_timepoint: str, keywords, source_span: str) -> str:
+    """Refuse a result measured over a DIFFERENT explicit day-window than the outcome declares.
+
+    `timepoint_mismatch` above is deliberately narrow: it fires only for a purely in-hospital /
+    index-admission declared timepoint, and returns early when the declared string itself names a
+    day window. So an outcome declaring '30-day or in-hospital' had NO guard at all against a source
+    reporting the same outcome at a different window.
+
+    corticosteroids-cap-mortality found it. PMID 35723686 (Meduri/ESCAPe) reports "There was no
+    significant difference in 60-day all-cause mortality (16% vs. 18%)". docs/refusals.json refuses
+    that trial by hand -- "reports 60-day mortality, not the declared 28-day; timepoint mismatch" --
+    but the harness had no rule, so when the committed full text became visible to pool construction
+    the row was pooled, and only the claimgraph's REFUSED_AND_POOLED check stopped it being served.
+    A registry entry written by a person is not a substitute for a rule.
+
+    The allowed windows come from the declared timepoint AND the outcome's own keywords, because a
+    topic states its intent in both: this outcome declares '30-day or in-hospital' and enumerates
+    '28-day mortality', '28-30', 'death by day 28'. So 28 and 30 are allowed and 60 is not.
+
+    Conservative on purpose -- it fires only when the span attaches an explicit day number to the
+    outcome ("60-day all-cause mortality", "mortality at 90 days"), never on a bare number
+    elsewhere in the sentence, and never when no window is declared at all.
+    """
+    dt = (declared_timepoint or "").lower()
+    # A DECLARED RANGE IS A RANGE. "28-90 day or in-hospital" means 28 THROUGH 90; reading only
+    # "90 day" out of it left allowed=[90] and REFUSED an explicitly permitted 28-day mortality
+    # result (found by review, balanced-crystalloids-vs-saline-mortality). A guard that deletes a
+    # legitimate row is worse than the mismatch it exists to catch.
+    allowed = set()
+    # U+2212 MINUS SIGN is in both character sets, not only the hyphen and dashes: an independent
+    # review found '28−90 day' losing the range entirely and refusing a legitimate 45-day result,
+    # while '-', en dash and 'to' all parsed. PMC XML and LaTeX typography both emit U+2212, so a
+    # guard that handles only the ASCII hyphen is a guard that works on our wording and not on the
+    # corpus's. The lookbehind needs it too, or the surviving endpoint is re-read as a lone window.
+    for lo, hi in re.findall(r"(\d{1,3})\s*(?:-|to|–|—|−)\s*(\d{1,3})\s*[- ]?\s*day", dt):
+        allowed |= set(range(int(lo), int(hi) + 1))
+    allowed |= {int(n) for n in re.findall(r"(?<![\d\-–—−])(\d{1,3})\s*[- ]?\s*day", dt)}
+    for k in (keywords or []):
+        allowed |= {int(n) for n in re.findall(r"(\d{1,3})\s*[- ]?\s*day", str(k).lower())}
+        allowed |= {int(n) for n in re.findall(r"\bday\s+(\d{1,3})\b", str(k).lower())}
+        m = re.fullmatch(r"(\d{1,3})\s*-\s*(\d{1,3})", str(k).strip())
+        if m:                                  # an explicit span such as '28-30'
+            allowed |= set(range(int(m.group(1)), int(m.group(2)) + 1))
+    if not allowed:
+        return ""
+    s = (source_span or "").lower()
+    found = set()
+    for m in re.finditer(r"(\d{1,3})\s*[- ]?\s*day\s+(?:all[- ]cause\s+)?(?:mortality|death|survival)", s):
+        found.add(int(m.group(1)))
+    for m in re.finditer(r"(?:mortality|death|survival)\s+at\s+(\d{1,3})\s*days?\b", s):
+        found.add(int(m.group(1)))
+    outside = sorted(w for w in found if w not in allowed)
+    if not outside:
+        return ""
+    return (f"source reports the outcome at {', '.join(str(w) + '-day' for w in outside)} but the outcome "
+            f"declares {declared_timepoint!r} (windows allowed: {sorted(allowed)}); pooling different "
+            "measurement windows would be estimand-inconsistent")
+
+
+# A caption states a table's ROLE. The first version matched a list of phrases in the one word
+# order I happened to imagine, and the corpus does not use it: review found
+# "Participant Characteristics at Baseline", "Characteristics of the Patients" and
+# "Demographics and clinical features of enrolled subjects" all ADMITTED, while
+# "Treatment effect ... on change from baseline to week 26 in HbA1c by baseline characteristics"
+# was REFUSED -- a real results table, refused for containing the phrase.
+#
+# So: a caption is a baseline/design table when it is ABOUT composition, and is not when it
+# announces a result. The result markers are checked FIRST and win, because a caption that reports
+# an effect is a results caption however it stratifies.
+_RESULTS_CAPTION = re.compile(
+    r"\b(?:treatment\s+effect|effect\s+of|efficacy|outcome|end[\s-]?point|hazard\s+ratio"
+    r"|odds\s+ratio|risk\s+ratio|rate\s+ratio|mean\s+difference|change\s+from\s+baseline"
+    r"|incidence|events?|mortality|survival|adverse\s+events?|primary\s+analysis|estimand"
+    # "Clinical response by baseline characteristics" was REFUSED: a results table whose verb is
+    # not in this list falls through to the composition check and is deleted. Found by review.
+    r"|response|remission|relapse|recurrence|change\s+in|reduction\s+in|difference\s+in)\b", re.I)
+_COMPOSITION_CAPTION = re.compile(
+    # "Characteristics of the study population" -- standard Lancet/BMJ phrasing -- names neither
+    # "baseline" nor "demographics" and was ADMITTED. That is the dangerous direction: a baseline
+    # table's numbers are arm sizes, and admitting them puts arm sizes into a pooled estimate.
+    r"\b(?:baseline|demographics?|enrol?ment|enrolled|disposition|design|criteria|schedule"
+    r"|study\s+population|patient\s+population|cohort|participants?|subjects?|patients?)\b", re.I)
+_COMPOSITION_NOUN = re.compile(
+    r"\b(?:characteristics?|features?|demographics?|disposition|criteria|design|composition)\b", re.I)
+
+
+def table_role_refusal(source_span: str) -> str:
+    """Refuse an effect read out of a BASELINE / DEMOGRAPHIC / DESIGN table.
+
+    A baseline table's numbers are arm sizes and patient characteristics. They look exactly like
+    outcome counts to a keyword-scoped extractor -- same shape, same two arms -- and pooling them
+    produces a confident, well-formed, entirely fictitious effect.
+
+    Found in colchicine-secondary-cv-prevention, PMID 32295417, the moment committed held full texts
+    reached pool construction: the extracted span was
+
+        "Supplementary Material Supplementary Material === TABLES (structured; cell boundaries =
+         ' | ') === TABLE Table 1.: Baseline demographic and clinical characteristics of subject..."
+
+    Nothing downstream would have caught it as a number -- it is arithmetically fine. The build was
+    refused only because docs/refusals.json independently refuses that trial and the claimgraph will
+    not publish a trial that is both refused and pooled. That is luck, not a gate.
+
+    The guard keys on the TABLE CAPTION nearest the span's start, because the caption is where a
+    document states a table's role. It does not key on the word "baseline" anywhere in the span: a
+    results table legitimately says "change from baseline", and refusing that would lose real
+    effects. Returns a reason or ''.
+    """
+    s = (source_span or "")
+    if not s:
+        return ""
+    head = s[:600].lower()
+    m = re.search(r"table\s+[^:\n]{0,40}:\s*([^\n|]{0,160})", head)
+    caption = (m.group(1) if m else head).lower()
+    if _RESULTS_CAPTION.search(caption):
+        return ""            # it announces a result; how it stratifies does not change that
+    if _COMPOSITION_CAPTION.search(caption) and _COMPOSITION_NOUN.search(caption):
+        return ("the effect was read from a table whose caption describes arm composition rather "
+                f"than an outcome ({caption.strip()[:90]!r}); baseline, demographic, disposition and "
+                "design tables report who was enrolled, not what happened to them, so a number from "
+                "such a table is not an effect")
+    return ""
