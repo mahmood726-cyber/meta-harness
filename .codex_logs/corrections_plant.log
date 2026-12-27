@@ -1,0 +1,52 @@
+FFFF                                                                     [100%]
+================================== FAILURES ===================================
+__________ test_correction_preserves_signed_original_bytes_and_hash ___________
+
+    def test_correction_preserves_signed_original_bytes_and_hash():
+        n = original()
+        saved = copy.deepcopy(n)
+        html = page.result_change_block(n)
+>       c = rc.direction_correction(n, "Codex", "2026-10-17T00:00:00Z")
+            ^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'harness.result_changes' has no attribute 'direction_correction'
+
+tests\test_notice_corrections.py:23: AttributeError
+_______ test_correction_plant_rejects_changed_original[reason-tampered] _______
+
+field = 'reason', value = 'tampered'
+
+    @pytest.mark.parametrize("field,value", [("reason", "tampered"), ("when_utc", "wrong date")])
+    def test_correction_plant_rejects_changed_original(field, value):
+        n = original()
+>       c = rc.direction_correction(n, "Codex", "2026-10-17T00:00:00Z")
+            ^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'harness.result_changes' has no attribute 'direction_correction'
+
+tests\test_notice_corrections.py:35: AttributeError
+_____ test_correction_plant_rejects_changed_original[when_utc-wrong date] _____
+
+field = 'when_utc', value = 'wrong date'
+
+    @pytest.mark.parametrize("field,value", [("reason", "tampered"), ("when_utc", "wrong date")])
+    def test_correction_plant_rejects_changed_original(field, value):
+        n = original()
+>       c = rc.direction_correction(n, "Codex", "2026-10-17T00:00:00Z")
+            ^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'harness.result_changes' has no attribute 'direction_correction'
+
+tests\test_notice_corrections.py:35: AttributeError
+_____________ test_correction_plant_rejects_wrong_reference_hash ______________
+
+    def test_correction_plant_rejects_wrong_reference_hash():
+        n = original()
+>       c = rc.direction_correction(n, "Codex", "2026-10-17T00:00:00Z")
+            ^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'harness.result_changes' has no attribute 'direction_correction'
+
+tests\test_notice_corrections.py:43: AttributeError
+=========================== short test summary info ===========================
+FAILED tests/test_notice_corrections.py::test_correction_preserves_signed_original_bytes_and_hash
+FAILED tests/test_notice_corrections.py::test_correction_plant_rejects_changed_original[reason-tampered]
+FAILED tests/test_notice_corrections.py::test_correction_plant_rejects_changed_original[when_utc-wrong date]
+FAILED tests/test_notice_corrections.py::test_correction_plant_rejects_wrong_reference_hash
+4 failed in 128.87s (0:02:08)

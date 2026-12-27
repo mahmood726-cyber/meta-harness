@@ -143,6 +143,31 @@ def _outcome_sentences(abstract, kws):
     stopwords = {"of", "for", "the", "and", "to", "in", "with", "on", "a", "an", "or", "by"}
     aliases = set()
     defs = list(re.finditer(r"\(([A-Za-z0-9-]{2,8})\)", abstract))
+    # NESTED DEFINITION (CARMELINA 30586723, V14-02): 'heart failure (HF)' ... 'hospitalization for HF (hHF)'. The
+    # abstract defines hHF through an abbreviation IT defined earlier. An inner abbreviation is expanded only where
+    # this abstract defines it, once, as exactly the words whose initials it spells ('heart failure (HF)'); an
+    # undefined or differently-defined inner abbreviation expands nothing, so the alias is not learned.
+    inner = {}
+    for m in defs:
+        ab = m.group(1)
+        lets = "".join(re.findall(r"[A-Za-z]", ab)).lower()
+        if sum(c.isupper() for c in ab) < 2 or not lets or len(lets) > 6:
+            continue
+        words = re.findall(r"[A-Za-z]+", abstract[:m.start()])[-len(lets):]
+        phrase = " ".join(words) if len(words) == len(lets) and "".join(w[0] for w in words).lower() == lets else None
+        inner.setdefault(ab, set()).add(phrase and phrase.lower())
+    inner = {ab: next(iter(p)) for ab, p in inner.items() if len(p) == 1 and None not in p}
+
+    def _prefix(pos, nested):
+        pre = abstract[:pos]
+        if nested:
+            for ab in sorted(inner, key=len, reverse=True):
+                pre = re.sub(r"(?<![A-Za-z0-9])" + re.escape(ab) + r"(?![A-Za-z0-9])", inner[ab], pre)
+        return lexicon.fold(pre)
+
+    def _defines(pos, definition):
+        return bool(re.search(definition, _prefix(pos, False))
+                    or (inner and re.search(definition, _prefix(pos, True))))
     for k in sel:
         initials = "".join(w[0] for w in re.findall(r"[a-z]+", k.lower())
                            if w not in stopwords)
@@ -151,11 +176,11 @@ def _outcome_sentences(abstract, kws):
             alias = match.group(1)
             letters = "".join(re.findall(r"[A-Za-z]", alias)).lower()
             if not (sum(c.isupper() for c in alias) >= 2 and letters == initials
-                    and re.search(definition, lexicon.fold(abstract[:match.start()]))):
+                    and _defines(match.start(), definition)):
                 continue
             # review r2 P1-d: the same abbreviation defined for a DIFFERENT expansion makes it ambiguous
             if any(o.group(1).casefold() == alias.casefold()
-                   and not re.search(definition, lexicon.fold(abstract[:o.start()])) for o in defs):
+                   and not _defines(o.start(), definition) for o in defs):
                 continue
             aliases.add(alias)  # review r2 P1-c: kept in its defined case ('AS' is not 'as')
     return [s for s in _sentences(abstract)
@@ -673,6 +698,42 @@ def _names_composite(sentence):
     return bool(_COMPOSITE_ENDPOINT.search(sentence or ""))
 
 
+def _leading_single_clause(abstract, sentence, outcome_kws):
+    """A sentence that names a composite ONLY AFTER its first reported effect (CARMELINA 30586723: 'did not affect the
+    incidence of hHF (... HR, 0.90; 95% CI, 0.74-1.08), the composite of cardiovascular death/hHF (HR, 0.94 ...)') is
+    returned as its leading clause -- the text up to the end of that first effect -- when that clause names no
+    composite and is itself an outcome sentence (keyword or this abstract's defined alias). Otherwise the sentence is
+    returned unchanged and the single-outcome composite guard skips it exactly as before. A composite named BEFORE the
+    first effect is never split off: which number it binds to is then not settled by order."""
+    if not _names_composite(sentence):
+        return sentence
+    m = _EFFECT.search(sentence)
+    if not m:
+        return sentence
+    clause = sentence[:m.end()]
+    if _names_composite(clause):
+        return sentence
+    tail = sentence[m.end():]
+    # the first effect's own closing bracket(s) belong to it, not to the next clause
+    close = re.match(r"[\s)\]]*", tail).group(0)
+    clause = clause + close
+    # The clause must name the OUTCOME itself: an effect label ('hazard ratio', 'HR') or a generic anchor ('primary
+    # outcome') listed among the keywords is in every result clause and would split off any first result -- '180-day
+    # mortality (HR: 1.42 ...)' under an hHF topic whose keywords include 'HR' (sglt2-primary-prevention-hf).
+    specific = [k for k in outcome_kws or [] if k.strip().lower() not in _EFFECT_LABEL_KWS
+                and k.strip().lower() not in GENERIC_ANCHORS]
+    if not specific:
+        return sentence
+    # closed with a full stop so the sentence splitter cannot run it into the next sentence
+    if clause + "." not in _outcome_sentences(abstract.replace(sentence, clause + "."), specific):
+        return sentence
+    return clause
+
+
+_EFFECT_LABEL_KWS = {"hazard ratio", "hazard ratios", "hr", "rr", "or", "irr", "risk ratio", "relative risk",
+                     "odds ratio", "rate ratio", "incidence rate ratio"}
+
+
 def declared_is_composite(name: str) -> bool:
     """Is the review's declared primary-outcome NAME itself a composite? (Then the composite guard
     is OFF — the composite is exactly what we want.)"""
@@ -1079,6 +1140,8 @@ def extract_trial(abstract, outcome_kws, interv_terms, comp_terms, declared_comp
             "cannot be attributed to a single pre-specified comparison; refused (multi-arm guard). "
             "Specify the dose in the topic's intervention terms to pin the arm.")}
     sents = _outcome_sentences(abstract, _effective_kws(abstract, outcome_kws))
+    if _skip_composite:
+        sents = [_leading_single_clause(abstract, s, outcome_kws) for s in sents]
     # REGISTERED-ESTIMAND PREFERENCE (time-to-event): when the review registers a HAZARD RATIO, the
     # trial's source-reported HR is the correct input and PREEMPTS count reconstruction (a crude RR from
     # counts discards censoring). Only a genuine HR effect in an outcome sentence is taken; if none is

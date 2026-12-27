@@ -1,0 +1,1 @@
+fix114c: harness/extract.py already differs between HEAD and verified remote main. Left untouched as instructed; restoring main would remove unrelated existing extractor changes. Evidence: fix114c_extract_identity.json.

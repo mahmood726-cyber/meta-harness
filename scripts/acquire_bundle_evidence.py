@@ -64,20 +64,32 @@ def _write_once(path: Path, data: bytes) -> bool:
     return True
 
 
-def acquire_pubmed(slug: str, pmids=None, scope=None, base=None) -> Path:
+def acquire_pubmed(slug: str, pmids=None, scope=None, base=None, companions=None) -> Path:
     """Every record of the topic, or (E1, 11 Oct) a NAMED subset of them -- the records an absence claim rests on, the
     abridged-abstract census list. A PMID that is not one of the topic's records is never acquired under it; the subset
-    and its reason are written into the manifest."""
+    and its reason are written into the manifest.
+
+    companions = {companion_pmid: parent_pmid}: a COMPANION REPORT of one of the topic's records (CARMELINA's heart-failure
+    paper 30586723 of record 30418475, V14-02). It is acquired only when its parent IS a topic record -- the guard above
+    is kept, the relation is named, never inferred -- and the pairs are written into the manifest scope. Whether the
+    companion really reports the parent's trial is checked against the acquired bytes by its consumer (PubMed DataBank
+    NCT), not here."""
     records = json.loads((ROOT / "cache" / slug / "records.json").read_text(encoding="utf-8"))
     known = sorted({str(r["id"]) for r in records["records"] if r.get("id_type", "pmid") == "pmid"})
     if records.get("comparator_pmid") and str(records["comparator_pmid"]) not in known:
         known.append(str(records["comparator_pmid"]))
+    companions = {str(c): str(p) for c, p in (companions or {}).items()}
+    orphans = sorted(f"{c} (parent {p})" for c, p in companions.items() if p not in known)
+    if orphans:
+        raise SystemExit(f"REFUSED: companion parent is not one of the topic's records: {', '.join(orphans)}")
     scope_entry = None
-    if pmids is not None:
-        asked = sorted({str(p) for p in pmids})
+    if pmids is not None or companions:
+        asked = sorted({str(p) for p in (pmids or [])})
         scope_entry = {"subset": [p for p in asked if p in known], "not_in_topic_records": [p for p in asked if p not in known],
                        "why": scope or "named subset"}
-        known = scope_entry["subset"]
+        if companions:
+            scope_entry["companions"] = dict(sorted(companions.items()))
+        known = scope_entry["subset"] + sorted(c for c in companions if c not in scope_entry["subset"])
     pmids = known
     # base: the served store (docs/acquisitions, read by build_bundle) by default; E1 re-acquisitions go to an UNSERVED
     # store first (registry/source_acquisitions) -- moving them into the served bundle is the captain's decision
@@ -321,11 +333,15 @@ def main(argv=None) -> int:
     ap.add_argument("--pmids-file", help="JSON list of PMIDs: acquire only these of the topic's records (E1)")
     ap.add_argument("--scope", help="why this subset (written into the manifest)")
     ap.add_argument("--base", help="store root (default docs/acquisitions, the served bundle store)")
+    ap.add_argument("--companion", action="append", default=[], metavar="COMPANION_PMID:PARENT_PMID",
+                    help="acquire a companion report of one of the topic's records (repeatable)")
     a = ap.parse_args(argv)
+    companions = dict(x.split(":", 1) for x in a.companion)
     both = not (a.pubmed or a.aact or a.review_refs)
     if a.pubmed or both:
-        acquire_pubmed(a.slug, json.loads(Path(a.pmids_file).read_text(encoding="utf-8")) if a.pmids_file else None,
-                       a.scope, (ROOT / a.base) if a.base else None)
+        acquire_pubmed(a.slug, json.loads(Path(a.pmids_file).read_text(encoding="utf-8")) if a.pmids_file
+                       else ([] if companions else None),
+                       a.scope, (ROOT / a.base) if a.base else None, companions)
     if a.aact or both:
         acquire_aact_rows(a.slug)
     if a.review_refs or both:

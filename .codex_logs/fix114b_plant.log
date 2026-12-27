@@ -1,0 +1,116 @@
+FFFFF                                                                    [100%]
+================================== FAILURES ===================================
+_______ test_notice_direction_separate_from_null[HR-1.13-0.97-changed] ________
+
+scale = 'HR', before = 1.13, after = 0.97, word = 'changed'
+
+    @pytest.mark.parametrize("scale,before,after,word", [
+        ("HR", 1.13, 0.97, "changed"),
+        ("HR", 1.13, 1.05, "unchanged"),
+        ("MD", -1.13, 0.97, "changed"),
+        ("MD", -1.13, -1.05, "unchanged"),
+        ("HR", 1.13, 1.0, "changed"),
+    ])
+    def test_notice_direction_separate_from_null(scale, before, after, word):
+        null = result_changes.null_value(scale)
+        n = {"scale": scale,
+             "before": {"k": 3, "estimate": before, "ci_low": null - 2, "ci_high": null + 2},
+             "after": {"k": 3, "estimate": after, "ci_low": null - 2, "ci_high": null + 2}}
+        html = page.result_change_block(n)
+>       assert f"The direction of the estimate is {word}." in html
+E       assert 'The direction of the estimate is changed.' in "<h4>Result changed</h4><div class='result-change' data-result-change='true' style='border:2px solid #b00;padding:1em;...ash; .</div><p class='muted'>Reviewer countersignature: OPEN &mdash; this notice has not yet been seen and signed.</p>"
+
+tests\test_notice_direction.py:20: AssertionError
+______ test_notice_direction_separate_from_null[HR-1.13-1.05-unchanged] _______
+
+scale = 'HR', before = 1.13, after = 1.05, word = 'unchanged'
+
+    @pytest.mark.parametrize("scale,before,after,word", [
+        ("HR", 1.13, 0.97, "changed"),
+        ("HR", 1.13, 1.05, "unchanged"),
+        ("MD", -1.13, 0.97, "changed"),
+        ("MD", -1.13, -1.05, "unchanged"),
+        ("HR", 1.13, 1.0, "changed"),
+    ])
+    def test_notice_direction_separate_from_null(scale, before, after, word):
+        null = result_changes.null_value(scale)
+        n = {"scale": scale,
+             "before": {"k": 3, "estimate": before, "ci_low": null - 2, "ci_high": null + 2},
+             "after": {"k": 3, "estimate": after, "ci_low": null - 2, "ci_high": null + 2}}
+        html = page.result_change_block(n)
+        assert f"The direction of the estimate is {word}." in html
+>       assert "The conclusion about no difference is unchanged: both intervals include the null." in html
+E       assert 'The conclusion about no difference is unchanged: both intervals include the null.' in "<h4>Result changed</h4><div class='result-change' data-result-change='true' style='border:2px solid #b00;padding:1em;...ash; .</div><p class='muted'>Reviewer countersignature: OPEN &mdash; this notice has not yet been seen and signed.</p>"
+
+tests\test_notice_direction.py:21: AssertionError
+_______ test_notice_direction_separate_from_null[MD--1.13-0.97-changed] _______
+
+scale = 'MD', before = -1.13, after = 0.97, word = 'changed'
+
+    @pytest.mark.parametrize("scale,before,after,word", [
+        ("HR", 1.13, 0.97, "changed"),
+        ("HR", 1.13, 1.05, "unchanged"),
+        ("MD", -1.13, 0.97, "changed"),
+        ("MD", -1.13, -1.05, "unchanged"),
+        ("HR", 1.13, 1.0, "changed"),
+    ])
+    def test_notice_direction_separate_from_null(scale, before, after, word):
+        null = result_changes.null_value(scale)
+        n = {"scale": scale,
+             "before": {"k": 3, "estimate": before, "ci_low": null - 2, "ci_high": null + 2},
+             "after": {"k": 3, "estimate": after, "ci_low": null - 2, "ci_high": null + 2}}
+        html = page.result_change_block(n)
+>       assert f"The direction of the estimate is {word}." in html
+E       assert 'The direction of the estimate is changed.' in "<h4>Result changed</h4><div class='result-change' data-result-change='true' style='border:2px solid #b00;padding:1em;...ash; .</div><p class='muted'>Reviewer countersignature: OPEN &mdash; this notice has not yet been seen and signed.</p>"
+
+tests\test_notice_direction.py:20: AssertionError
+_____ test_notice_direction_separate_from_null[MD--1.13--1.05-unchanged] ______
+
+scale = 'MD', before = -1.13, after = -1.05, word = 'unchanged'
+
+    @pytest.mark.parametrize("scale,before,after,word", [
+        ("HR", 1.13, 0.97, "changed"),
+        ("HR", 1.13, 1.05, "unchanged"),
+        ("MD", -1.13, 0.97, "changed"),
+        ("MD", -1.13, -1.05, "unchanged"),
+        ("HR", 1.13, 1.0, "changed"),
+    ])
+    def test_notice_direction_separate_from_null(scale, before, after, word):
+        null = result_changes.null_value(scale)
+        n = {"scale": scale,
+             "before": {"k": 3, "estimate": before, "ci_low": null - 2, "ci_high": null + 2},
+             "after": {"k": 3, "estimate": after, "ci_low": null - 2, "ci_high": null + 2}}
+        html = page.result_change_block(n)
+        assert f"The direction of the estimate is {word}." in html
+>       assert "The conclusion about no difference is unchanged: both intervals include the null." in html
+E       assert 'The conclusion about no difference is unchanged: both intervals include the null.' in "<h4>Result changed</h4><div class='result-change' data-result-change='true' style='border:2px solid #b00;padding:1em;...ash; .</div><p class='muted'>Reviewer countersignature: OPEN &mdash; this notice has not yet been seen and signed.</p>"
+
+tests\test_notice_direction.py:21: AssertionError
+________ test_notice_direction_separate_from_null[HR-1.13-1.0-changed] ________
+
+scale = 'HR', before = 1.13, after = 1.0, word = 'changed'
+
+    @pytest.mark.parametrize("scale,before,after,word", [
+        ("HR", 1.13, 0.97, "changed"),
+        ("HR", 1.13, 1.05, "unchanged"),
+        ("MD", -1.13, 0.97, "changed"),
+        ("MD", -1.13, -1.05, "unchanged"),
+        ("HR", 1.13, 1.0, "changed"),
+    ])
+    def test_notice_direction_separate_from_null(scale, before, after, word):
+        null = result_changes.null_value(scale)
+        n = {"scale": scale,
+             "before": {"k": 3, "estimate": before, "ci_low": null - 2, "ci_high": null + 2},
+             "after": {"k": 3, "estimate": after, "ci_low": null - 2, "ci_high": null + 2}}
+        html = page.result_change_block(n)
+>       assert f"The direction of the estimate is {word}." in html
+E       assert 'The direction of the estimate is changed.' in "<h4>Result changed</h4><div class='result-change' data-result-change='true' style='border:2px solid #b00;padding:1em;...ash; .</div><p class='muted'>Reviewer countersignature: OPEN &mdash; this notice has not yet been seen and signed.</p>"
+
+tests\test_notice_direction.py:20: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_notice_direction.py::test_notice_direction_separate_from_null[HR-1.13-0.97-changed]
+FAILED tests/test_notice_direction.py::test_notice_direction_separate_from_null[HR-1.13-1.05-unchanged]
+FAILED tests/test_notice_direction.py::test_notice_direction_separate_from_null[MD--1.13-0.97-changed]
+FAILED tests/test_notice_direction.py::test_notice_direction_separate_from_null[MD--1.13--1.05-unchanged]
+FAILED tests/test_notice_direction.py::test_notice_direction_separate_from_null[HR-1.13-1.0-changed]
+5 failed in 30.70s

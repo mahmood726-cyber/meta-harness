@@ -375,6 +375,18 @@ def _owning_clause(sentence: str, tup: dict[str, Any] | None, names_endpoint) ->
         return sentence
     idx = next((i for i, m in enumerate(parens) if _tuple_in(m.group(0), tup)), None)
     if idx is None:
+        # LEADING RESULT the pattern cannot see (CARMELINA 30586723: '... incidence of hHF (209/3494 [6.0%] versus
+        # 226/3485 [6.5%], respectively; hazard ratio [HR], 0.90; 95% CI, 0.74-1.08), the composite of cardiovascular
+        # death/hHF (HR, 0.94 ...)' -- nested brackets). When the WHOLE tuple sits before the first result the pattern
+        # does see, the clause up to the first ')' that completes the tuple owns it, provided it names an endpoint.
+        # Anything else keeps the whole sentence, as before.
+        head = sentence[:parens[0].start()]
+        if not _tuple_in(head, tup):
+            return sentence
+        for close in (i for i, ch in enumerate(head) if ch == ")"):
+            clause = head[:close + 1]
+            if _tuple_in(clause, tup):
+                return clause.strip(" ,;") if names_endpoint(clause) else sentence
         return sentence
     start = idx
     while start >= 0:

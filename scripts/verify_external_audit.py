@@ -248,24 +248,47 @@ def run_bundles(sums, superseded, signed):
 
 
 def _signed_items():
-    """Every SEEN_AND_SIGNED packet item recorded in registry/v*_signatures.json."""
+    """Every SEEN_AND_SIGNED packet item recorded in registry/v*_signatures.json -> the decision texts signed under it."""
     import glob
-    out = set()
-    for f in glob.glob(os.path.join(ROOT, "registry", "v*_signatures.json")):
+    out = {}
+    for f in sorted(glob.glob(os.path.join(ROOT, "registry", "v*_signatures.json"))):
         d = json.load(open(f, encoding="utf-8"))
         for item, rec in (d.get("items") or {}).items():
             if isinstance(rec, dict) and rec.get("state") == "SEEN_AND_SIGNED":
-                out.add(item)
+                out.setdefault(item, []).append(str(rec.get("decision") or ""))
     return out
+
+
+# '-> 0.9704 (0.6317-1.4908)': the RESULT a signed decision names -- the point after an arrow and the interval that follows
+# it. A decimal is required: 'k 2 -> 4' is a count, not a pooled value.
+import re as _re  # noqa: E402
+_SIGNED_RESULT = _re.compile(r"->\s*(\d+\.\d+)(?:\s*\(\s*(\d+\.\d+)\s*[-–,]\s*(\d+\.\d+)\s*\))?")
+
+
+def _signed_result_values(decisions):
+    vals = []
+    for text in decisions if isinstance(decisions, (list, tuple)) else [decisions]:
+        for m in _SIGNED_RESULT.finditer(str(text or "")):
+            vals += [float(x) for x in m.groups() if x is not None]
+    return vals
 
 
 def _valid_supersession(entry, served_value, signed):
     """codex ext-audit-r1 P0: a supersession excuses a disagreement only if it names a SEEN_AND_SIGNED item and pins the
-    exact served value it excuses (so a later drift fails again). A bare label excuses nothing."""
+    exact served value it excuses (so a later drift fails again). A bare label excuses nothing.
+
+    V14-02 (captain, 19 Oct): the pinned value must ALSO be a result the signed item's decision text names ('-> X' or the
+    interval after it). Otherwise an entry naming a real signature could excuse a served number that signature never
+    covered -- the k=3 hHF pool 0.9744 was served under V14-02, which signed k=4 0.9704. A signed item whose decision
+    names no result (or a caller that knows only item ids, not their decisions) excuses nothing."""
     if not entry or entry.get("signed_item") not in signed:
         return False
     pinned = entry.get("served")
-    return served_value is not None and isinstance(pinned, (int, float)) and abs(float(pinned) - float(served_value)) <= 1e-9
+    if not (served_value is not None and isinstance(pinned, (int, float)) and not isinstance(pinned, bool)
+            and abs(float(pinned) - float(served_value)) <= 1e-9):
+        return False
+    decisions = signed.get(entry["signed_item"]) if isinstance(signed, dict) else None
+    return any(abs(float(pinned) - v) <= 1e-9 for v in _signed_result_values(decisions or []))
 
 
 def _dig(obj, path):

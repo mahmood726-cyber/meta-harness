@@ -779,6 +779,19 @@ def split_design_refusals(trials: list[dict[str, Any]]) -> tuple[list[dict[str, 
     return kept, refused
 
 
+STUDY_EFFECT_SIG_DIGITS = 12
+
+
+def _platform_stable(x: float) -> float:
+    """A libm-derived float as it enters the canonical review core: 12 significant digits.
+
+    exp/log are not correctly rounded on every platform. Windows UCRT math.log(1.05) is one ulp from the value glibc
+    returns, so dpp4's omarigliptin SE was 0.28026338681063107 on Windows and 0.2802633868106311 on CI ubuntu and the
+    replayed review core hashed differently (PR #114). Twelve significant digits is ~1e4 ulps: far coarser than any
+    libm error, far finer than anything served (4 dp) or compared (k2.py, ci_level_record)."""
+    return float(f"{x:.{STUDY_EFFECT_SIG_DIGITS}g}") if isinstance(x, float) and math.isfinite(x) else x
+
+
 def study_effect_object(
     trial: dict[str, Any],
     *,
@@ -793,8 +806,8 @@ def study_effect_object(
     d = trial.get("design") or {}
     ratio = (scale or "").upper() not in {"MD", "SMD"}
     return {
-        "effect_estimate": math.exp(yi) if ratio else yi,
-        "standard_error": math.sqrt(vi),
+        "effect_estimate": _platform_stable(math.exp(yi) if ratio else yi),
+        "standard_error": _platform_stable(math.sqrt(vi)),
         "estimand": estimand or "UNKNOWN",
         "analysis_population": analysis_population or "UNKNOWN",
         "randomisation_unit": d.get("unit_of_randomisation") or "UNKNOWN",

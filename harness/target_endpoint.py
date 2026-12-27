@@ -295,6 +295,12 @@ def _result_sentence(abstract: str, source: str | None) -> str | None:
     norm = extract._norm(abstract or "")
     sents = [x.strip() for x in extract._sentences(norm)]
     for x in sents:
+        # The extractor's source is its sentence cut at 200 chars. A SHORTER fragment that is a proper prefix of a
+        # sentence whose remainder names a composite is the leading single-outcome clause the extractor read
+        # (extract._leading_single_clause, CARMELINA 30586723): bind THAT, not the later composite clause.
+        if (len(frag) < 200 and len(x) > len(frag) and x.startswith(frag)
+                and extract._names_composite(x[len(frag):]) and not extract._names_composite(frag)):
+            return frag
         if x.startswith(frag[:120]) or frag[:120] in x:
             return x
     # the extractor truncates at 200 chars; try the longest prefix that still locates one sentence

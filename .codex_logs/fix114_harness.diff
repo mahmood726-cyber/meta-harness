@@ -1,0 +1,1423 @@
+diff --git a/harness/a7_adjudication.py b/harness/a7_adjudication.py
+new file mode 100644
+index 0000000000..c224043e6a
+--- /dev/null
++++ b/harness/a7_adjudication.py
+@@ -0,0 +1,36 @@
++"""Value-bound human decisions for terminal reported/count discrepancies."""
++from copy import deepcopy
++import json
++from pathlib import Path
++
++
++def load(path=None):
++    path = Path(path) if path is not None else Path(__file__).resolve().parents[1] / "registry/a7_adjudications.json"
++    with path.open(encoding="utf-8") as handle:
++        data = json.load(handle)
++    for entry in data["adjudications"].values():
++        if entry["decision"] != "POOL_COUNTS":
++            raise ValueError(f"Unknown A7 adjudication decision: {entry['decision']!r}")
++    return data
++
++
++def resolve(slug, outcome_name, trial_id, typed):
++    entry = load()["adjudications"].get(f"{slug}::{outcome_name}::{trial_id}")
++    if entry is None:
++        return None
++    if entry["decision"] != "POOL_COUNTS":
++        raise ValueError(f"Unknown A7 adjudication decision: {entry['decision']!r}")
++    fields = {"reported": ("scale", "effect", "ci_low", "ci_high"),
++              "count_derived": ("ai", "n1i", "ci", "n2i")}
++    if any(key not in typed.get(section, {}) or key not in entry[section]
++           or typed[section][key] != entry[section][key]
++           for section, keys in fields.items() for key in keys):
++        return {"state": "A7_ADJUDICATION_STALE",
++                "reason": "Recorded A7 adjudication values differ from current extraction; refusal retained"}
++    counts = typed["count_derived"]
++    record = {key: deepcopy(typed[key]) for key in fields}
++    record.update({key: entry[key] for key in ("decision", "decided_by", "date")})
++    row = {key: counts[key] for key in fields["count_derived"]}
++    row.update(source=counts["span"], provenance=typed["provenance"],
++               reported_vs_count_derived=record, selection_rule="ADJUDICATED_POOL_COUNTS")
++    return {"state": "ADJUDICATED_POOL_COUNTS", "row": row}
+diff --git a/harness/absence.py b/harness/absence.py
+index 519dfb0637..806c566efd 100644
+--- a/harness/absence.py
++++ b/harness/absence.py
+@@ -55,6 +55,9 @@ RETRIEVED_INCOMPATIBLE_STRUCTURE = "RETRIEVED_INCOMPATIBLE_STRUCTURE"
+ RETRIEVED_REFUSED_WITH_REASON = "RETRIEVED_REFUSED_WITH_REASON"
+ UNIT_MISMATCH_CYCLE_LEVEL = "UNIT_MISMATCH_CYCLE_LEVEL"
+ ENGINE_CANNOT_CONSUME = "ENGINE_CANNOT_CONSUME"
++# A7 (r30-C PICU): a source-reported effect and its own count-derived effect disagree; both are held, neither pooled.
++# Defined once, in extract (which detects it); absence imports extract, never the reverse.
++SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE = extract.SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE
+ 
+ _CODE_ALIASES = {
+     "NO_OUTCOME_DATA_IN_SOURCE": OUTCOME_NOT_IN_SOURCE,
+@@ -158,14 +161,63 @@ def _terms(keywords, outcome_name=None):
+     return sorted({t for t in folded if len(t) >= 3}, key=len, reverse=True)
+ 
+ 
++ABBR_MARK = "\x00abbr:"
++# '<phrase> (<ABBR>)' as a source defines it: 'hospitalization for heart failure (hHF)'
++_ABBR_DEF = re.compile(r"([A-Za-z][A-Za-z \-]{3,80}?)\s*\(\s*([A-Za-z][A-Za-z0-9]{1,9})\s*\)")
++
++
++def _abbr_fits(abbr, phrase_words):
++    """The abbreviation's letters are the initials of the phrase's last words, in order (case-insensitive), allowing a
++    leading lowercase letter for a skipped word ('hHF' = hospitalization (for) heart failure)."""
++    letters = [c.lower() for c in abbr if c.isalpha()]
++    initials = [w[0].lower() for w in phrase_words if w]
++    i = len(initials)
++    for c in reversed(letters):
++        while i > 0 and initials[i - 1] != c:
++            i -= 1
++        if i == 0:
++            return False
++        i -= 1
++    return len(letters) >= 2
++
++
++def _terms_with_abbreviations(keywords, outcome_name, texts):
++    """The outcome terms plus every abbreviation a held text DEFINES for one of them (OMNeON: 'hospitalization for heart
++    failure (hHF)' then 'The hHF outcome occurred in 20/2092 ...'). An abbreviation is matched as a whole word,
++    case-sensitively, never as a substring ('AF' is not in 'after')."""
++    terms = _terms(keywords, outcome_name)
++    extra = set()
++    for text in texts or []:
++        for m in _ABBR_DEF.finditer(extract._norm(text or "")):
++            phrase = lexicon.fold(m.group(1)).replace("-", " ").strip()
++            for t in terms:
++                # a PREFIX keyword ends mid-word: 'antibiotic-associated diarr' names 'antibiotic-associated diarrhea
++                # (AAD)' (A7 part 2, PICU 39935568)
++                if phrase.endswith(t) or phrase == t or re.search(re.escape(t) + r"[a-z]+$", phrase):
++                    # fit against the DEFINING phrase, not the shorter term: 'hospitalization for heart failure (hHF)'
++                    # defines hHF for the term 'heart failure' (agy e1p2-r1 #1); the abbreviation must
++                    # end on the term's last word, so it abbreviates the outcome and not just its neighbours
++                    letters = [c.lower() for c in m.group(2) if c.isalpha()]
++                    if letters and letters[-1] == t.split()[-1][0] and _abbr_fits(m.group(2), phrase.split()):
++                        extra.add(ABBR_MARK + m.group(2))
++                    break
++    return terms + sorted(extra)
++
++
+ def _matches_term(sentence, terms):
+     sf = lexicon.fold(sentence).replace("-", " ")
+-    return any(t in sf for t in terms)
++    for t in terms:
++        if t.startswith(ABBR_MARK):
++            if re.search(r"(?<![A-Za-z0-9])" + re.escape(t[len(ABBR_MARK):]) + r"(?![A-Za-z0-9])", sentence):
++                return True
++        elif t in sf:
++            return True
++    return False
+ 
+ 
+-def _candidate_sentences(text, keywords, outcome_name=None):
++def _candidate_sentences(text, keywords, outcome_name=None, terms=None):
+     text = _strip_markup(extract._norm(text or ""))
+-    terms = _terms(keywords, outcome_name)
++    terms = terms if terms is not None else _terms(keywords, outcome_name)
+     if not text or not terms:
+         return []
+     out = []
+@@ -257,13 +309,72 @@ def _basis(code, span=None, detail=None):
+     return f"{code}: {detail or 'no source span available'}"
+ 
+ 
++def _coverage_gate(result, coverage, fulltext_searched):
++    """E1 (11 Oct): an OUTCOME_NOT_IN_SOURCE stands only when the objects actually searched license an absence for the
++    scope searched (harness/source_coverage.absence_licensed -- the bundle's asymmetric rule). Otherwise the row says
++    what was held instead: SOURCE_NOT_RETRIEVED with the coverage named (an abridged abstract, a stub full text, an
++    abstract with no retained acquisition). Positive findings are never touched: they may rest on an excerpt."""
++    if coverage is None or result.get("reason_code") != OUTCOME_NOT_IN_SOURCE:
++        return result
++    from . import source_coverage as sc
++    ab, ft = coverage.get("abstract"), coverage.get("fulltext")
++    scope = "fulltext" if fulltext_searched else "abstract"
++    searched = ["FULLTEXT"] if fulltext_searched else [ab]
++    seen = {"abstract": ((f"{ab} ({coverage['abstract_reason']})"
++                          if str(coverage.get("abstract_reason") or "").startswith("RETAINED_ACQUISITION") else ab)
++                         or "UNKNOWN (no retained acquisition)"),
++            "fulltext": ("SEARCHED:FULLTEXT" if fulltext_searched else
++                         (f"NOT_SEARCHED:{ft}" if ft else "NOT_HELD"))}
++    held = (f"coverage searched: abstract {seen['abstract']}; full text {seen['fulltext']}"
++            + (f" ({coverage.get('fulltext_reason')})" if ft and not fulltext_searched else ""))
++    if sc.absence_licensed(searched, scope):
++        return dict(result, absence_scope=scope, coverage_searched=seen,
++                    state_basis=f"{result.get('state_basis')}; absence scope: {scope}; {held}")
++    return {"reason_code": SOURCE_NOT_RETRIEVED, "state": SOURCE_NOT_RETRIEVED,
++            "state_basis": _basis(SOURCE_NOT_RETRIEVED, detail=f"no complete source for an absence claim; {held}"),
++            "source_span": result.get("source_span") or "", "verbatim_span": result.get("verbatim_span") or "",
++            "absence_scope": None, "coverage_searched": seen}
++
++
+ def classify_reason(keywords, abstract, fulltext=None, outcome_name=None, declared_estimand=None,
+-                    reason=None, absent_kind=None, row=None):
++                    reason=None, absent_kind=None, row=None, coverage=None, arm_terms=None):
+     """Classify a declared-absent/refused row from the committed source.
+ 
+     This is an audit layer only: it reports what was visible in the cached source and why a row is not
+     poolable. It never changes extraction order and never makes a non-pooled value poolable.
++
++    coverage (E1): source_coverage.coverage_for(slug, pid) -- a held 'full text' that is not a FULLTEXT (a PMC
++    no-download stub, a portal page) is not searched, and an absence is licensed only for the scope searched.
++    None keeps the legacy behaviour (callers that only test for a POSITIVE value).
++
++    arm_terms (A7 part 2): (intervention_terms, comparator_terms) of the topic. With them, a reported effect is checked
++    against the counts its own percentages and arm sizes imply; a disagreement is the typed
++    SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE (annotation only -- nothing becomes poolable).
+     """
++    if coverage is not None:
++        fulltext_searched = bool(fulltext) and coverage.get("fulltext") == "FULLTEXT"
++        if not fulltext_searched:
++            fulltext = None
++        if coverage.get("complete_abstract_text"):
++            # an abridged cached abstract with its VERBATIM acquisition held: search the complete one (best coverage
++            # held), and say so -- OMNeON 28893244's cached copy lost 'HR 0.60 (0.35-1.05)' for HHF
++            abstract = coverage["complete_abstract_text"]
++            coverage = dict(coverage, abstract="FULL_ABSTRACT",
++                            abstract_reason=f"RETAINED_ACQUISITION {coverage['complete_abstract_ref']['path']} "
++                                            f"(the cached copy is {coverage.get('abstract')})")
++        out = _coverage_gate(_classify_reason(keywords, abstract, fulltext, outcome_name, declared_estimand,
++                                              reason, absent_kind, row, arm_terms), coverage, fulltext_searched)
++        if coverage.get("complete_abstract_text") and out.get("reason_code") != OUTCOME_NOT_IN_SOURCE:
++            # a span found in the retained acquisition is NOT in the cached abstract: name where it was read
++            out = dict(out, state_basis=f"{out.get('state_basis')}; read from {coverage['abstract_reason']}",
++                       source_document=coverage["complete_abstract_ref"])
++        return out
++    return _classify_reason(keywords, abstract, fulltext, outcome_name, declared_estimand, reason, absent_kind, row,
++                            arm_terms)
++
++
++def _classify_reason(keywords, abstract, fulltext=None, outcome_name=None, declared_estimand=None,
++                     reason=None, absent_kind=None, row=None, arm_terms=None):
+     row = row or {}
+     # A row `admit_rows` refused or set aside on its endpoint binding keeps the code it was given
+     # (RESULT_INCOMPATIBLE / ENDPOINT_UNBOUND): on the served release this layer overwrote a
+@@ -289,6 +400,20 @@ def classify_reason(keywords, abstract, fulltext=None, outcome_name=None, declar
+         return {"reason_code": code, "state": code,
+                 "state_basis": _basis(code, span, reason),
+                 "source_span": span, "verbatim_span": span}
++    if row.get("state") == SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE:
++        # A7: the extractor found BOTH a reported effect and arm counts that disagree. The state is kept as typed (never
++        # re-derived as 'not in source' from the prose), and the basis quotes both values with their spans.
++        rep, der = row.get("reported") or {}, row.get("count_derived") or {}
++        detail = (f"reported {rep.get('scale')} {rep.get('effect')} ({rep.get('ci_low')}, {rep.get('ci_high')}) from "
++                  f"\"{_clip(rep.get('span') or '')}\"; count-derived {der.get('scale')} "
++                  f"{round(der.get('effect') or 0, 4)} from {der.get('ai')}/{der.get('n1i')} v "
++                  f"{der.get('ci')}/{der.get('n2i')} in \"{_clip(der.get('span') or '')}\"; neither is pooled until "
++                  f"adjudicated")
++        span = rep.get("span") or der.get("span") or ""
++        return {"reason_code": SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE,
++                "state": SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE,
++                "state_basis": _basis(SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE, detail=detail),
++                "source_span": _clip(span), "verbatim_span": _clip(span)}
+     if row.get("state") in (OUTCOME_POST_HOC_NOT_POOLED, OUTCOME_NOT_REPORTED):
+         code = row.get("state")
+         span = row.get("source_span") or row.get("verbatim_span") or row.get("source") or reason or ""
+@@ -334,16 +459,37 @@ def classify_reason(keywords, abstract, fulltext=None, outcome_name=None, declar
+     if fulltext:
+         texts.append(("fulltext", fulltext))
+     sentences = []
++    # E1/D3: the outcome's terms plus the abbreviations the held texts themselves define for them
++    terms = _terms_with_abbreviations(keywords, outcome_name, [t for _, t in texts])
+     for src, txt in texts:
+-        for sent in _candidate_sentences(txt, keywords, outcome_name):
++        for sent in _candidate_sentences(txt, keywords, outcome_name, terms=terms):
+             sentences.append((src, sent))
+     sent_texts = [s for _, s in sentences]
+ 
+-    terms = _terms(keywords, outcome_name)
+     effects = _effect_candidates(sent_texts, terms)
+     declared = _declared_class(declared_estimand)
+     if effects:
+         eff = effects[0]
++        # A7 part 2 (PICU 39935568): the source prints an effect AND percentages + arm sizes that imply counts; if the
++        # two disagree beyond the reported value's rounding, say so as the typed state (the same detector the
++        # extractor uses). Annotation only: nothing becomes poolable.
++        if arm_terms and eff.get("scale") in ("RR", "OR"):
++            imp = extract.percentage_implied_counts(abstract, sent_texts, arm_terms[0], arm_terms[1])
++            dis = imp and extract.reported_vs_count_derived(
++                imp[:4], (eff["scale"], eff["effect"], eff["ci_low"], eff["ci_high"]), eff["span"], imp[4])
++            if dis:
++                rep, der = dis["reported"], dis["count_derived"]
++                return {"reason_code": SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE,
++                        "state": SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE,
++                        "state_basis": _basis(SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE, eff["span"],
++                                              f"reported {rep['scale']} {rep['effect']} ({rep['ci_low']}, "
++                                              f"{rep['ci_high']}); count-derived {der['scale']} "
++                                              f"{round(der['effect'], 4)} from {der['ai']}/{der['n1i']} v "
++                                              f"{der['ci']}/{der['n2i']}, implied by the source's own percentages "
++                                              f"and arm sizes in \"{_clip(imp[4])}\"; neither is pooled until "
++                                              f"adjudicated"),
++                        "source_span": eff["span"], "verbatim_span": eff["span"],
++                        "reported": rep, "count_derived": dict(der, from_percentages=True)}
+         code = (EFFECT_PRESENT_ESTIMAND_CLASS_MISMATCH
+                 if eff["class"] != declared or hint == EFFECT_PRESENT_ESTIMAND_CLASS_MISMATCH
+                 else EXTRACTION_NOT_PERFORMED)
+diff --git a/harness/candidate_rows.py b/harness/candidate_rows.py
+new file mode 100644
+index 0000000000..deb61fc76f
+--- /dev/null
++++ b/harness/candidate_rows.py
+@@ -0,0 +1,227 @@
++"""ALL CANDIDATE OUTCOME ROWS before a refusal stands (external audit D3: r26-01 ESCAPe, r2 F5 CoDEX).
++
++A refusal cites ONE witness. ESCAPe (corticosteroids-cap-mortality, PMID 35723686) was refused on its 60-day mortality
++OR because the outcome declares '30-day or in-hospital' -- while the same held Table 2 prints 'Hospital Mortality 34/291
++v 28/281, OR 1.2 (0.7, 2.03)', a row inside the declared window that nothing ever assessed. A refusal is complete only
++when EVERY candidate row of the outcome in the held article has been assessed against the same rules.
++
++Scope, stated:
++  - only a held FULLTEXT is read (harness/source_coverage: a stub or portal page has no tables to assess);
++  - candidate = a row of a NON-baseline table (extract._TABLE_ROLE_NEVER_AN_EFFECT_SOURCE on its caption) whose label names the outcome (the absence
++    classifier's own outcome terms) and that prints arm counts or an effect;
++  - each candidate's measurement window is read from its OWN label ('study day 60', 'by 1 year', 'Hospital
++    Mortality', '28-day'); assessment: WINDOW_MATCH (inside the declared windows), IN_HOSPITAL_MATCH (the outcome
++    declares in-hospital), WINDOW_MISMATCH, or WINDOW_UNSTATED (needs adjudication);
++  - this module ADMITS NOTHING. An admissible candidate a refusal did not assess is reported as
++    CANDIDATE_ROW_UNASSESSED for a person to adjudicate (population, missing data, measure) -- a pool change is a
++    signed V-packet item, never automatic.
++"""
++from __future__ import annotations
++
++import html
++import re
++
++from . import absence, extract, lexicon
++from . import source_coverage as sc
++
++_WS = re.compile(r"\s+")
++_COUNTS = re.compile(r"\b\d+\s*/\s*\d+\b|\b\d+\s*\(\s*\d+(?:\.\d+)?\s*%?\s*\)")
++_EFFECT = re.compile(r"\b\d+(?:\.\d+)?\s*\(\s*[−-]?\s*\d+(?:\.\d+)?\s*[,–-]\s*[−-]?\s*\d+(?:\.\d+)?\s*\)")
++_DAY = re.compile(r"(?:\bday\s+(\d{1,3})\b|\b(\d{1,3})\s*[- ]?\s*days?\b)", re.I)
++_YEAR = re.compile(r"\b(?:by\s+|at\s+)?(\d{1,2}|one|two|three)\s*[- ]?\s*years?\b", re.I)
++_MONTH = re.compile(r"\b(\d{1,2})\s*[- ]?\s*months?\b", re.I)
++# not out-of-hospital / out of hospital / pre-hospital / post-hospital (codex e1p2-r1 #3)
++_HOSPITAL = re.compile(r"(?<!out.of.)(?<!pre.)(?<!post.)\b(?:in[- ]?)?hospital\b", re.I)
++# after / following / post- discharge is OUTSIDE the stay (codex e1p2-r2 #4); 'before hospital discharge' is inside it
++_POST_DISCHARGE = re.compile(r"\b(?:after|following|post)[- ]+(?:hospital[- ]+)?discharge|\bpost[- ]?discharge\b", re.I)
++_INT_CELL = re.compile(r"^\d+$")
++_PERCENT = re.compile(r"%|\bpercent", re.I)
++_COUNT_MARK = re.compile(r"\bn\b|\bno\.|\bnumber\b|\bevents?\b|\bdeaths\b|\bpatients\s+who\s+died\b", re.I)
++# an age is not a follow-up window: 'aged 60 years', '65 years of age', '60 years or older' (codex e1p2-r3 #4)
++_AGE_BEFORE = re.compile(r"(?:\baged?|\bage\s+(?:of|over|under|above|below)?|[≥>≤<]=?)\s*$", re.I)
++_AGE_AFTER = re.compile(r"^\s*(?:old\b|of\s+age\b|or\s+(?:older|younger|over|more)\b|and\s+(?:older|over)\b|\+)",
++                        re.I)
++_RANGE_DAYS = re.compile(r"\b(\d{1,3})\s*(?:-|–|to)\s*(\d{1,3})\s*[- ]?\s*days?\b", re.I)
++_WORDNUM = {"one": 1, "two": 2, "three": 3}
++
++
++def _text(cell_xml: str) -> str:
++    return _WS.sub(" ", html.unescape(re.sub(r"<[^>]+>", " ", cell_xml))).strip()
++
++
++def table_rows(jats: str):
++    """[{table, caption, section, label, cells}] of every data row of every table-wrap; a one-cell row is a section
++    heading carried onto the rows below it."""
++    out = []
++    for m in re.finditer(r"<table-wrap\b[^>]*>.*?</table-wrap>", jats or "", re.S):
++        tw = m.group(0)
++        tid = (re.search(r'\bid="([^"]+)"', tw[:300]) or re.match("", "")).group(1) if re.search(r'\bid="', tw[:300]) else None
++        cap = _text((re.search(r"<caption>(.*?)</caption>", tw, re.S) or re.search(r"<label>(.*?)</label>", tw, re.S)
++                     or re.match("(.*)", "")).group(1))
++        section, header = None, []
++        for tr in re.findall(r"<tr\b.*?</tr>", tw, re.S):
++            raw = re.findall(r"<t[dh]\b.*?</t[dh]>", tr, re.S)
++            cells = [_text(c) for c in raw]
++            if raw and all(c.startswith("<th") for c in raw):
++                # EVERY column-header row of the table is kept, whole: a unit may sit in a grouped header ('Patients
++                # (%)' over 'Treatment | Control') or in a header row with no stub cell -- column alignment is not
++                # attempted (codex e1p2-r3 #3, agy e1p2-r3-agy P0)
++                header = header + [c for c in cells if c]
++                continue
++            if len([c for c in cells if c]) == 1:
++                section = next(c for c in cells if c)
++                continue
++            if cells:
++                out.append({"table": tid, "caption": cap, "section": section, "label": cells[0], "cells": cells,
++                            "header": header})
++    return out
++
++
++def _months_to_days(mo: int) -> int:
++    return 365 * (mo // 12) if mo % 12 == 0 else 30 * mo
++
++
++def _days(text: str) -> list:
++    """Every window a phrase states, in days: 'day 60', '28-day', '1 year' (365), '12 months' (365), '6 months' (180)."""
++    text = text or ""
++
++    def not_age(m):
++        return not (_AGE_BEFORE.search(text[:m.start()]) or _AGE_AFTER.search(text[m.end():]))
++
++    days = [int(m.group(1) or m.group(2)) for m in _DAY.finditer(text) if not_age(m)]
++    days += [365 * (_WORDNUM.get(m.group(1).lower()) or int(m.group(1))) for m in _YEAR.finditer(text)
++             if (m.group(1).lower() in _WORDNUM or m.group(1).isdigit()) and not_age(m)]
++    days += [_months_to_days(int(m.group(1))) for m in _MONTH.finditer(text) if not_age(m)]
++    return days
++
++
++def row_window(label: str):
++    """('DAYS', n) | ('IN_HOSPITAL', None) | ('UNSTATED', None) from the row's OWN label (never another row's)."""
++    lab = label or ""
++    days = _days(lab)
++    if days:
++        return ("DAYS", max(days))
++    if _HOSPITAL.search(lab) and not _POST_DISCHARGE.search(lab):
++        return ("IN_HOSPITAL", None)
++    return ("UNSTATED", None)
++
++
++def allowed_windows(declared_timepoint: str, keywords) -> set:
++    """The windows an outcome declares, in days, read by the SAME parser as a row's own label (row_window): days,
++    years and months (codex+agy e1p2-r1: a declared '1 year' was read as no window at all, so a '1-year' row
++    mismatched)."""
++    allowed = set()
++    for s in [declared_timepoint or ""] + [str(k) for k in keywords or []]:
++        s = s.lower()
++        allowed |= set(_days(s))
++        allowed |= {int(n) for n in re.findall(r"(\d{1,3})\s*[- ]?\s*day", s)}
++        for a, b in _RANGE_DAYS.findall(s):      # '28-30 days' is every day of the range (codex e1p2-r2 #3)
++            if int(a) <= int(b):
++                allowed |= set(range(int(a), int(b) + 1))
++        m = re.fullmatch(r"(\d{1,3})\s*-\s*(\d{1,3})", s.strip())
++        if m:
++            allowed |= set(range(int(m.group(1)), int(m.group(2)) + 1))
++    return allowed
++
++
++_WINDOW_WORDS = re.compile(r"\b(?:at|by|on|within|through|up|to|after|study|follow[- ]?up|no|total|n|and|or|of|"
++                           r"days?|months?|years?|weeks?|one|two|three|in[- ]?hospital|hospital|discharge)\b", re.I)
++
++
++def _window_only(label: str) -> bool:
++    """A label that states a window and nothing else ('28 days', 'At 1 year', 'In hospital, n (%)')."""
++    if row_window(label)[0] == "UNSTATED":
++        return False
++    return not re.sub(r"[\W\d_]+", "", _WINDOW_WORDS.sub(" ", label or ""))
++
++
++def _names_outcome(label: str, terms) -> bool:
++    lf = lexicon.fold(label).replace("-", " ")
++    return any(t and lexicon.fold(t).replace("-", " ") in lf for t in terms)
++
++
++def candidates(jats: str, keywords, outcome_name: str, declared_timepoint: str) -> list:
++    terms = list(absence._terms(keywords, outcome_name))
++    if re.search(r"mortal|death", outcome_name or "", re.I):
++        terms += ["mortality", "death", "died", "deaths"]
++    allowed = allowed_windows(declared_timepoint, keywords)
++    # the declared window is read by the SAME rule as a row's: 'after hospital discharge' is not in-hospital (r3 #1)
++    in_hospital_declared = bool(_HOSPITAL.search(declared_timepoint or "")
++                                and not _POST_DISCHARGE.search(declared_timepoint or ""))
++    out = []
++    for r in table_rows(jats):
++        if any(ph in (r["caption"] or "").lower() for ph in extract._TABLE_ROLE_NEVER_AN_EFFECT_SOURCE):
++            continue        # a baseline / design table never holds an outcome result (extract's own role vocabulary)
++        # the outcome may be named by the section heading above a row whose OWN label is only a window
++        # ('Mortality' / '28 days', agy e1p2-r1 #3) -- never by a heading over rows that name other outcomes
++        # ('In-hospital morbidity and mortality' / 'Vasopressor dependent shock ...')
++        if not (_names_outcome(r["label"], terms)
++                or (_window_only(r["label"]) and _names_outcome(r["section"] or "", terms))):
++            continue
++        data = " | ".join(r["cells"][1:])
++        # plain integers are arm COUNTS only when the label or a header says so ('30-day mortality, n'; 'No. of
++        # events') and nothing in the table's headers, caption or the label says percentage (codex e1p2-r2 #2,
++        # e1p2-r3 #3; agy e1p2-r3-agy P0) -- an unmarked '10 | 12' is never read as counts
++        units = " | ".join([r["label"], r["caption"] or ""] + list(r.get("header") or []))
++        ints = [c for c in r["cells"][1:] if _INT_CELL.match(c)]
++        if _PERCENT.search(units) or not _COUNT_MARK.search(units):
++            ints = []
++        if not (_COUNTS.search(data) or _EFFECT.search(data) or len(ints) >= 2):
++            continue        # plain integer arm counts ('30-day mortality, n | 10 | 12') are counts too
++        kind, n = row_window(r["label"])
++        if kind == "DAYS":
++            verdict = "WINDOW_MATCH" if n in allowed else "WINDOW_MISMATCH"
++        elif kind == "IN_HOSPITAL":
++            verdict = "IN_HOSPITAL_MATCH" if in_hospital_declared else "WINDOW_MISMATCH"
++        else:
++            verdict = "WINDOW_UNSTATED"
++        out.append({"table": r["table"], "caption": r["caption"], "section": r["section"], "label": r["label"],
++                    "cells": r["cells"][1:],
++                    "window": {"kind": kind, "days": n}, "assessment": verdict})
++    return out
++
++
++ADMISSIBLE = ("WINDOW_MATCH", "IN_HOSPITAL_MATCH")
++
++
++def _is_witness(cells, witness: str) -> bool:
++    """A candidate IS the refusal's witness only when at least two of its numeric cells (all, if it has one) occur in
++    the witness span as whole tokens. One shared cell is not enough: a control arm's 28/281 is printed on every
++    mortality row of a table (codex e1p2-r1 #4). Matches are counted as a multiset: two identical cells need two
++    occurrences in the witness (codex e1p2-r2 #1)."""
++    import collections
++    nums = [x for x in cells if x and re.search(r"\d", x)]
++    if not witness or not nums:
++        return False
++    # a token followed by '%' is a percentage, never a count cell's witness (codex e1p2-r3 #2)
++    hit = sum(min(n, len(re.findall(r"(?<![\d.])" + re.escape(x) + r"(?![\d.]|\s*%)", witness)))
++              for x, n in collections.Counter(nums).items())
++    return hit >= min(2, len(nums))
++
++
++def audit_refusal(slug: str, pid, row: dict, keywords, outcome_name: str, declared_timepoint: str, root=None) -> dict:
++    """{state, candidates}: CANDIDATE_ROW_UNASSESSED when the held FULLTEXT prints a candidate inside the declared
++    window that the refusal's own witness is not; ALL_CANDIDATES_OUTSIDE_WINDOW / NO_CANDIDATE_ROWS /
++    NOT_A_FULLTEXT otherwise. The refusal itself is left exactly as it is."""
++    import os
++    cov = sc.coverage_for(slug, pid, root=root)
++    if cov["fulltext"] != "FULLTEXT":
++        return {"state": "NOT_A_FULLTEXT", "coverage": cov["fulltext"], "candidates": []}
++    root = root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++    pid = str(pid).replace("PMID ", "")
++    p = next(os.path.join(root, "cache", slug, f"ft_{pid}.{e}") for e in ("txt", "xml")
++             if os.path.isfile(os.path.join(root, "cache", slug, f"ft_{pid}.{e}")))
++    cands = candidates(open(p, encoding="utf-8", errors="replace").read(), keywords, outcome_name, declared_timepoint)
++    witness = _WS.sub(" ", row.get("source_span") or row.get("verbatim_span") or "")
++    for c in cands:
++        c["is_refusal_witness"] = _is_witness(c["cells"], witness)
++    unassessed = [c for c in cands if c["assessment"] in ADMISSIBLE and not c["is_refusal_witness"]]
++    if unassessed:
++        state = "CANDIDATE_ROW_UNASSESSED"
++    elif not cands:
++        state = "NO_CANDIDATE_ROWS"
++    elif all(c["assessment"] == "WINDOW_MISMATCH" for c in cands):
++        state = "ALL_CANDIDATES_OUTSIDE_WINDOW"
++    else:
++        state = "CANDIDATES_NEED_ADJUDICATION"
++    return {"state": state, "candidates": cands, "unassessed": unassessed}
+diff --git a/harness/consumer_consistency.py b/harness/consumer_consistency.py
+index 191dab38f8..75bef91e85 100644
+--- a/harness/consumer_consistency.py
++++ b/harness/consumer_consistency.py
+@@ -29,6 +29,7 @@ VALUE_REASON_CODES = {
+     "UNIT_MISMATCH_CYCLE_LEVEL",
+     absence.EFFECT_PRESENT_ESTIMAND_CLASS_MISMATCH,
+     absence.COUNTS_PRESENT_NOT_CORROBORATED,
++    absence.SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE,  # A7: two values held
+     absence.EXTRACTION_NOT_PERFORMED,
+     absence.REFUSED_ON_EVIDENCE,
+ }
+diff --git a/harness/extract.py b/harness/extract.py
+index 516eabe710..b441961bf8 100644
+--- a/harness/extract.py
++++ b/harness/extract.py
+@@ -57,7 +57,12 @@ _EFFECT = re.compile(
+     # "CV death or HF hospitalisation (RR 0.83...)" be read as an odds-ratio scale label,
+     # mislabelling a comparator RR as OR. The full words stay case-insensitive.
+     r"(relative risk reduction|relative risk|risk ratio|incidence rate ratio|rate ratio|(?-i:\bRR\b)|odds ratio|(?-i:\bOR\b)|hazard ratio|(?-i:\bHR\b))"
+-    r"[^0-9]{0,25}?(\d+(?:\.\d+)?)[^0-9]{0,28}?(?:\d{2}\s*(?:%|percent|per cent)\s*)?(?:confidence intervals?|\bCI\b)"
++    # gap label -> point: the historical <=25 non-digit chars, OR (A7 part 2, PICU 39935568) the outcome named between
++    # them and closed by 'was/were/is': 'The RR ratio for AAD when using LGG was 0.59 (95% CI, 0.21-1.6)', 'the relative
++    # risk of antibiotic-associated diarrhea was 0.59 (...)'. Still no digit, ';' or bracket in the gap, and the CI below
++    # is still required.
++    r"(?:[^0-9]{0,25}?|(?:\s+ratio)?\s+(?:for|of)\s+[^0-9;()]{1,60}?\s(?:was|were|is)\s+)"
++    r"(\d+(?:\.\d+)?)[^0-9]{0,28}?(?:\d{2}\s*(?:%|percent|per cent)\s*)?(?:confidence intervals?|\bCI\b)"
+     r"[^0-9]{0,10}?(\d+(?:\.\d+)?)\s*(?:to|[-–—,])\s*(\d+(?:\.\d+)?)", re.I)
+ _K = re.compile(r"(\d+|[A-Za-z]+)\s+(?:randomi[sz]ed\s+(?:controlled\s+)?trials|controlled\s+(?:clinical\s+)?trials|RCTs)", re.I)
+ 
+@@ -133,7 +138,29 @@ def _outcome_sentences(abstract, kws):
+     # outcome) fall back to matching any keyword.
+     specific = [k for k in kws if k.lower() not in GENERIC_HARM]
+     sel = specific if specific else kws
+-    return [s for s in _sentences(abstract) if any(_kw_in_sentence(k, s.lower()) for k in sel)]
++    # Learn only explicit definitions in THIS abstract, never curated/global aliases.
++    # Check case in the original text; require exactly the keyword's content initials.
++    stopwords = {"of", "for", "the", "and", "to", "in", "with", "on", "a", "an", "or", "by"}
++    aliases = set()
++    defs = list(re.finditer(r"\(([A-Za-z0-9-]{2,8})\)", abstract))
++    for k in sel:
++        initials = "".join(w[0] for w in re.findall(r"[a-z]+", k.lower())
++                           if w not in stopwords)
++        definition = r"(?<!\w)" + re.escape(lexicon.fold(k)) + r"\s*$"
++        for match in defs:
++            alias = match.group(1)
++            letters = "".join(re.findall(r"[A-Za-z]", alias)).lower()
++            if not (sum(c.isupper() for c in alias) >= 2 and letters == initials
++                    and re.search(definition, lexicon.fold(abstract[:match.start()]))):
++                continue
++            # review r2 P1-d: the same abbreviation defined for a DIFFERENT expansion makes it ambiguous
++            if any(o.group(1).casefold() == alias.casefold()
++                   and not re.search(definition, lexicon.fold(abstract[:o.start()])) for o in defs):
++                continue
++            aliases.add(alias)  # review r2 P1-c: kept in its defined case ('AS' is not 'as')
++    return [s for s in _sentences(abstract)
++            if any(_kw_in_sentence(k, s.lower()) for k in sel)
++            or any(re.search(r"(?<!\w)" + re.escape(a) + r"(?!\w)", s) for a in aliases)]
+ 
+ 
+ def _negated(s, pos):
+@@ -450,6 +477,109 @@ def _roundtrip_ok(ai, n1i, ci, n2i, scale, point):
+     return True
+ 
+ 
++SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE = "SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE"
++# an ADJUSTED / model-based reported effect is a different estimand from the crude count-derived one (named limit:
++# not compared, the historical behaviour stands). Its own name: the module-level _ADJUSTED_EFFECT below is a
++# narrower, differently-used pattern (it does not match "adjusted relative risk") and would shadow this one.
++# Also a model-based estimate described without the word 'adjusted' ('Logistic regression to control for other factors
++# gave an odds ratio 0.25', probiotics 17604300) and a RATE ratio, which is not a risk ratio (RECOVERY's 'rate ratio
++# 0.85' is an age-adjusted Cox estimate; 33933206) -- both false positives found by the sweep over the served 32.
++_RT_ADJUSTED = re.compile(r"(?<!un)\badjusted\b|\ba(?:OR|RR|HR)\b|\bmultivariab|\bmultivariate\b|\bcovariate|"
++                          r"\bregression\b|\bcontroll?(?:ing|ed)?\s+for\b|\brate\s+ratio\b|\bIRR\b", re.I)
++# a number as printed, including one with no leading zero ('RR .50', codex a7-r3 #2)
++# A number ends where no digit follows and no '.<digit>' follows: a sentence's full stop right after the value ('the RR
++# was 0.84.') is not part of it -- '(?![\d.])' refused that value, so the labelled occurrence was missed and the whole
++# span was read (found by the independent oracle, codex lane L2, 15 Oct).
++_NUM_TOKEN = re.compile(r"(?<![\d.])(?:\d+(?:\.\d+)?|\.\d+)(?!\d|\.\d)")
++# the reported value AS PRINTED after its ratio label: 'RR 0.50', 'relative risk 0.49;', 'odds ratio 0.25 (95% ...'
++_RATIO_LABEL = r"\b((?-i:RR|OR|HR|IRR)|relative\s+risk|risk\s+ratio|odds\s+ratio|hazard\s+ratio|rate\s+ratio)\b"
++_RATIO_VALUE = re.compile(_RATIO_LABEL + r"[^\d;().]{0,30}?(?<![\d.])(\d+(?:\.\d+)?|\.\d+)(?!\d|\.\d)", re.I)
++# where the NEXT estimate begins: its label and any qualifier word before it ('..., adjusted RR 0.60', a7-r3 #1)
++_NEXT_ESTIMATE = re.compile(r"(?:\b(?:un)?adjusted\s+|\bcrude\s+)?" + _RATIO_LABEL, re.I)
++# a label is the reported value's own only when it names the reported SCALE (codex a7-r2 #2: 'The HR was 0.5 and the
++# RR was 0.50' -- the HR's 0.5 must not set the RR's precision). A rate ratio is read as an RR by extract_effect, so
++# it is that RR's label (and then a different estimand, exempt).
++_LABEL_SCALE = {"rr": "RR", "relative risk": "RR", "risk ratio": "RR", "rate ratio": "RR", "irr": "RR",
++                "or": "OR", "odds ratio": "OR", "hr": "HR", "hazard ratio": "HR"}
++
++
++def _reported_occurrence(point, span, scale=None):
++    """(printed token, its own clause) of the reported point: the occurrence printed after a label OF ITS SCALE, never
++    an equal number elsewhere ('At 0.5 years ... RR 0.50': precision is the RR's two decimals; codex a7-r1 #1;
++    'The HR was 0.5 and the RR was 0.50': the RR's, a7-r2 #2). The clause runs back to the previous ';' (capped at
++    160 chars) and forward to the next ';' or sentence end (capped at 120): an ADJUSTED estimate printed beside an
++    unadjusted one does not exempt the unadjusted one (a7-r1 #2), and a qualifier after the value ('RR 0.50 (95% CI
++    0.30-0.80), adjusted for age') does exempt it (a7-r2 #1). Falls back to the first equal token and the whole span
++    when no labelled occurrence is found (the conservative reading)."""
++    span = span or ""
++    for m in _RATIO_VALUE.finditer(span):
++        lab = re.sub(r"\s+", " ", m.group(1).lower())
++        if scale and _LABEL_SCALE.get(lab) not in (None, scale):
++            continue
++        if abs(float(m.group(2)) - point) < 1e-12:
++            head = span[max(0, m.start() - 160):m.start(2)]
++            tail = span[m.end(2):m.end(2) + 120]
++            # forward: up to the next ';', the sentence end, or where the NEXT estimate begins (a7-r3 #1)
++            ends = [c.start() for c in (re.search(r";|\.(?:\s|$)", tail), _NEXT_ESTIMATE.search(tail)) if c]
++            tail = tail[:min(ends)] if ends else tail
++            # back: ';' separates two estimates; '(' does not -- 'the adjusted relative risk was ... (RR = 0.29' keeps
++            # its label (probiotics 7872284, the sweep after the r1 fix)
++            return m.group(2), head[head.rfind(";") + 1:] + m.group(2) + tail
++    for tok in _NUM_TOKEN.findall(span):
++        if abs(float(tok) - point) < 1e-12:
++            return tok, span
++    return None, span
++
++
++def _printed_decimals(point, span, scale=None):
++    """Decimals of the reported point AS PRINTED ('1.00' -> 2), else of its float repr."""
++    tok, _ = _reported_occurrence(point, span, scale)
++    if tok is not None:
++        return len(tok.split(".")[1]) if "." in tok else 0
++    s = repr(float(point))
++    return len(s.split(".")[1].rstrip("0")) if "." in s else 0
++
++
++def reported_vs_count_derived(arms, rep, rep_span, count_span):
++    """None when the source-reported effect and the effect derived from the source's own arm counts agree; else the
++    typed refusal SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE carrying BOTH values with their spans, so neither is
++    pooled until a person adjudicates (A7, external audit r30-C). Agreement = the derived value rounds to the reported
++    one at the reported precision (half a unit in the last printed decimal). Compared only on the same scale (RR v
++    RR from counts, OR v OR); a reported HR keeps the direction-only check, and an adjusted reported effect is not
++    compared (a different estimand).
++
++    `terminal`: a ROUNDING disagreement (one outcome, two values) is terminal -- no lower rung may supply a third value
++    in their place. A GROSS mismatch (factor > 2 / opposite direction: the historical round-trip refusal, unchanged
++    in when it fires) means the counts likely belong to a different outcome, so a lower rung may still supply this
++    outcome's own value (spironolactone 28824029: a composite's HR 0.85 bound to the death counts; the full text's
++    1.77 agrees with the counts)."""
++    ai, n1i, ci, n2i = arms[:4]
++    scale, point = rep[0], rep[1]
++    if point is None or point <= 0:
++        return None
++    derived = _or_from_counts(ai, n1i, ci, n2i) if scale == "OR" else _rr_from_counts(ai, n1i, ci, n2i)
++    if not derived or derived <= 0:
++        return None
++    gross = not _roundtrip_ok(ai, n1i, ci, n2i, scale, point)
++    if not gross:
++        if scale not in ("RR", "OR") or _RT_ADJUSTED.search(_reported_occurrence(point, rep_span, scale)[1]):
++            return None
++        tol = 0.5 * 10 ** (-_printed_decimals(point, rep_span, scale)) + 1e-9
++        if abs(derived - point) <= tol:
++            return None
++    dscale = scale if scale in ("RR", "OR") else "RR"
++    why = ("counts likely belong to a different outcome (factor > 2 or opposite direction)" if gross else
++           "beyond the reported value's rounding")
++    return {"absent": True, "state": SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE, "gross": gross, "terminal": not gross,
++            "reported": {"scale": scale, "effect": point, "ci_low": rep[2], "ci_high": rep[3],
++                         "span": (rep_span or "")[:300]},
++            "count_derived": {"ai": ai, "n1i": n1i, "ci": ci, "n2i": n2i, "scale": dscale,
++                              "effect": derived, "span": (count_span or "")[:300]},
++            "reason": (f"{SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE}: the source reports {scale} {point} but its own "
++                       f"arm counts {ai}/{n1i} v {ci}/{n2i} give {dscale} {round(derived, 4)} -- {why}; neither value "
++                       f"is pooled until adjudicated")}
++
++
+ _FACTORIAL = re.compile(r"\bfactorial\b|\b2\s*[x×]\s*2\b|\btwo[- ]by[- ]two\b|\bpartial factorial\b", re.I)
+ _DOSE_ARM = re.compile(r"(\d+(?:\.\d+)?)\s*-?\s*mg\b(?:[^.]{0,20}?(?:group|arm|dose|daily|twice|once))?", re.I)
+ 
+@@ -727,7 +857,7 @@ _MED_IQR = re.compile(  # "median X (IQR a-b)" / "median X (IQR a to b)"
+                                    _MED_IQR))
+ 
+ 
+-def _arm_ns(abstract, interv_terms, comp_terms):
++def _arm_ns(abstract, interv_terms, comp_terms, analysed_group_form=False):
+     """Per-arm randomised n, {i: n_intervention, c: n_comparator}, only when unambiguously stated
+     for BOTH arms ('zinc (n=50)', 'N patients received zinc', 'assigned N to placebo'); else the
+     missing arm is omitted so the continuous extractor refuses rather than guess a denominator."""
+@@ -747,6 +877,9 @@ def _arm_ns(abstract, interv_terms, comp_terms):
+                         # the OR the protocol registers).
+                         rf"(\d+)\s+to\s+(?:receive\s+)?(?:the\s+)?{tl}",
+                         rf"(?:received|assigned to|randomi[sz]ed to)[^.]{{0,15}}?{tl}[^.]{{0,15}}?\(\s*(\d+)\)",
++                        # A7's analysed-group form serves only the consistency check; enabling it by default
++                        # would admit new count rows into extraction (e.g. the COCS-shaped scope plant).
++                        *((rf"(\d+)\s+in\s+the\s+{tl}\s+(?:group|arm)\b",) if analysed_group_form else ()),
+                         # BARE ADJACENCY (last resort): "... and 263 conventional oxygen therapy" — an
+                         # arm size given as "N <arm label>" with the shared verb elided. Safe because
+                         # the count path only accepts this size if it corroborates the arm's stated %.
+@@ -761,6 +894,84 @@ def _arm_ns(abstract, interv_terms, comp_terms):
+     return out
+ 
+ 
++# 'in 30% vs 55.5% of patients' -- a bare percentage pair (no event counts printed)
++_PCT_PAIR = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d+)?)\s*%\s*(?:vs\.?|versus|and|compared with|compared to)\s*"
++                       r"(\d{1,3}(?:\.\d+)?)\s*%", re.I)
++# a percentage that is an ESTIMATE or a rate, not an observed event proportion (codex a7p2-r1 #1)
++# ... or model-based / adjusted / weighted / imputed (codex a7p2-r3 #1)
++_PCT_NOT_A_PROPORTION = re.compile(r"kaplan|estimat|cumulative|probabilit|per\s+\d|person|annuali[sz]ed|incidence\s+rate|"
++                                   r"\bmodel|predicted|adjusted|weighted|standardi[sz]ed|imputed", re.I)
++
++
++def percentage_implied_counts(abstract, sentences, interv_terms, comp_terms):
++    """(ai, n1i, ci, n2i, sentence) implied by a bare percentage pair and the abstract's own per-arm sizes, ONLY as a
++    CONSISTENCY CHECK on a reported effect (A7 part 2, PICU 39935568): '30% vs 55.5% of patients in the LGG groups vs
++    placebo' with '10 in the LGG group and 9 in the placebo group' -> 3/10 v 5/9. Never a pooled value: the extractor's
++    count path is unchanged (it needs printed counts). Each implied count must reproduce its printed percentage to
++    the printed precision (rounded or truncated: |count/n - p| < one unit in the last printed decimal), arms are
++    ordered by where the arm terms appear AFTER the pair, and a pair with both or neither arm order is ambiguous -> None."""
++    # Opt in only for this consistency check: implied counts never admit a pooled value.
++    ns = _arm_ns(abstract or "", interv_terms, comp_terms, analysed_group_form=True)
++    if not (ns.get("i") and ns.get("c")):
++        return None
++    # an abstract that says its percentages are estimates anywhere implies nothing (codex a7p2-r2 #4); conservative:
++    # declining only returns the classification to what it was without this check
++    if _PCT_NOT_A_PROPORTION.search(abstract or ""):
++        return None
++
++    def first(terms, text):
++        # whole words only: 'control' is not in 'controlled' (codex a7p2-r1 #3)
++        hits = [m.start() for t in terms for m in [re.search(r"(?<![A-Za-z])" + re.escape(t) + r"(?![A-Za-z])", text,
++                                                              re.I)] if m]
++        return min(hits) if hits else -1
++
++    def prints_as(k, n, p):
++        # the count prints as p by genuine ROUNDING or TRUNCATION at p's printed decimals -- not by a symmetric
++        # one-unit window (5/17 = 29.4% is not '30%'; codex a7p2-r2 #3); 5/9 = 55.56% truncates to '55.5%' (PICU)
++        dec = len(p.split(".")[1]) if "." in p else 0
++        v, q, unit = k / n * 100, float(p), 10 ** (-dec)
++        return abs(v - q) <= unit / 2 + 1e-9 or q - 1e-9 <= v < q + unit - 1e-9
++
++    for s in sentences or []:
++        m = _PCT_PAIR.search(s)
++        if not m or _PCT_NOT_A_PROPORTION.search(s):
++            continue
++        # a sentence that carries its OWN numbers (a subset's size, another denominator) or names a subset population
++        # implies nothing from the abstract's arm sizes (codex a7p2-r2 #1); a p value is not such a number
++        other = re.sub(r"\bp\s*[=<>≤≥]\s*\.?\d+(?:\.\d+)?", " ", s[:m.start()] + " " + s[m.end():], flags=re.I)
++        # ... or that names its population at all ('In the analysed population', codex a7p2-r3 #2): the abstract's arm
++        # sizes may be another population's
++        if re.search(r"\d", other) or re.search(r"\bamong\b|\bsafety\b|\bevaluable\b|\bsubgroup\b|\bper[- ]protocol\b|"
++                                               r"\bcompleters?\b|\bpopulation\b|\banaly[sz]ed\b|\bintention\b|"
++                                               r"\bm?ITT\b", s, re.I):
++            continue
++        # the arm order comes from the pair's OWN clause: the arms named before it ('In the placebo and LGG groups, ...
++        # 20% vs 40%, respectively') or after it ('30% vs 55.5% of patients in the LGG groups vs placebo'), each cut at
++        # ';' -- never from a later clause (codex a7p2-r2 #2). Both sides naming both arms is ambiguous.
++        before = s[:m.start()].rsplit(";", 1)[-1]
++        after = s[m.end():].split(";", 1)[0]
++        # arms named BEFORE the pair set its order only with an explicit 'respectively' ('Compared with placebo,
++        # mortality in the LGG group was 30% vs 50%' is not ordered placebo-first; codex a7p2-r3 #3)
++        if not re.search(r"\brespectively\b", s, re.I):
++            before = ""
++        sides = [(first(interv_terms, t), first(comp_terms, t)) for t in (before, after)]
++        named = [(i, c) for i, c in sides if i >= 0 and c >= 0 and i != c]
++        if len(named) != 1:
++            continue
++        ipos, cpos = named[0]
++        pi, pc = (m.group(1), m.group(2)) if ipos < cpos else (m.group(2), m.group(1))
++        out = []
++        for p, n in ((pi, ns["i"]), (pc, ns["c"])):
++            # the count must be the ONLY integer that prints as p -- 1% of 1000 fits several, so it implies nothing
++            # (codex a7p2-r1 #2)
++            fits = [k for k in range(0, n + 1) if prints_as(k, n, p)]
++            if len(fits) != 1:
++                return None
++            out += [fits[0], n]
++        return (out[0], out[1], out[2], out[3], s.strip())
++    return None
++
++
+ def extract_continuous(sentence, interv_terms, comp_terms, n_by_arm=None):
+     """Return (mean1,sd1,n1,mean2,sd2,n2) for a mean-difference outcome, or None. Accepts explicit
+     'mean (SD)' / 'X +/- SD' per arm, or 'median (IQR a-b)' converted via Wan-2014
+@@ -892,20 +1103,22 @@ def extract_trial(abstract, outcome_kws, interv_terms, comp_terms, declared_comp
+         if arms:
+             # ROUND-TRIP (every outcome, not only same-sentence): the count-derived effect must
+             # reconcile with the effect the paper reports for THIS outcome — first the same
+-            # sentence, else the outcome's reported effect anywhere in the abstract. Refuse a
+-            # count table we cannot reconcile with the paper's own number.
++            # sentence, else the outcome's reported effect anywhere in the abstract.
+             rep = extract_effect(s)  # tuple (scale, point, lo, hi) or None
++            rep_span = s.strip()
+             if not rep:
+                 d = effect_in_outcome(abstract, outcome_kws)  # dict or None
+                 if d:
+                     rep = (d["scale"], d["effect"], d.get("ci_low"), d.get("ci_high"))
+-            if rep and not _roundtrip_ok(arms[0], arms[1], arms[2], arms[3], rep[0], rep[1]):
+-                _arm_res.append({"absent": True,
+-                        "reason": (f"round-trip mismatch: extracted counts {arms[0]}/{arms[1]} vs "
+-                                   f"{arms[2]}/{arms[3]} imply "
+-                                   f"{round(_rr_from_counts(*arms) or 0, 3)} but the source reports "
+-                                   f"{rep[0]} {rep[1]} — counts likely belong to a different outcome; refused")})
+-                continue
++                    rep_span = d.get("source") or ""
++            # A7 (r30-C PICU 39935568): a reported effect and the count-derived one that disagree beyond the
++            # reported value's rounding are a TYPED state with both values -- never a silent pick of the counts.
++            # The gross (factor > 2) round-trip mismatch is the same state (generalises the 19138244 refusal).
++            if rep:
++                dis = reported_vs_count_derived(arms, rep, rep_span, s.strip())
++                if dis:
++                    _arm_res.append(dis)
++                    continue
+             _arm_res.append({"ai": arms[0], "n1i": arms[1], "ci": arms[2], "n2i": arms[3],
+                              "source": "abstract arm-level counts (percentage-corroborated): " + s.strip()[:200]})
+     if _arm_res:
+diff --git a/harness/harms.py b/harness/harms.py
+index 6df2f18757..7fa8b9c85f 100644
+--- a/harness/harms.py
++++ b/harness/harms.py
+@@ -63,11 +63,22 @@ def synthesis_incomplete(outcome):
+                        for r in reporting_ledger(outcome)))
+ 
+ 
+-def _ladder(pid, rec_by_id, fulltext_by_pmid, trial=None):
++def _fulltext_rung(pid, fulltext_by_pmid, fulltext_coverage):
++    """'held full text: CHECKED' only of a held article BODY (E1, 11 Oct: Moll's PMC no-download stub was 'CHECKED').
++    fulltext_coverage {pid: label} comes from the held bytes (harness/source_coverage); None keeps the legacy rule."""
++    if not (fulltext_by_pmid or {}).get(pid):
++        return "NOT_CHECKED"
++    if fulltext_coverage is None:
++        return "CHECKED"
++    label = fulltext_coverage.get(pid) or fulltext_coverage.get(str(pid))     # keys may be str (agy e1p2-r1 #4)
++    return "CHECKED" if label == "FULLTEXT" else f"NOT_CHECKED_{label or 'UNKNOWN_COVERAGE'}"
++
++
++def _ladder(pid, rec_by_id, fulltext_by_pmid, trial=None, fulltext_coverage=None):
+     # Only name checks actually performed here. Held text is not proof that all rungs were searched.
+     ladder = [
+         {"rung": "abstract", "state": "CHECKED" if (rec_by_id.get(pid) or {}).get("abstract") else "NOT_CHECKED"},
+-        {"rung": "held full text", "state": "CHECKED" if (fulltext_by_pmid or {}).get(pid) else "NOT_CHECKED"},
++        {"rung": "held full text", "state": _fulltext_rung(pid, fulltext_by_pmid, fulltext_coverage)},
+         {"rung": "supplement / registry results / regulatory source", "state": "NOT_CHECKED_BY_HARMS_AUDIT",
+          "obligation": "Locate outcome-specific evidence or record a source-backed refusal; no completed search inferred."},
+     ]
+@@ -89,6 +100,7 @@ def _ladder(pid, rec_by_id, fulltext_by_pmid, trial=None):
+ _INCOMPATIBLE_CODES = {
+     absence.EFFECT_PRESENT_ESTIMAND_CLASS_MISMATCH,
+     absence.COUNTS_PRESENT_NOT_CORROBORATED,
++    absence.SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE,  # A7: retrieved, two values disagree
+     absence.MULTI_ARM_UNRESOLVED,
+     absence.TIMEPOINT_MISMATCH,
+     absence.POPULATION_MISMATCH,
+@@ -233,7 +245,8 @@ def _zero_cell(t: dict[str, Any]) -> bool:
+ 
+ def annotate_outcome(outcome: dict[str, Any], spec: dict[str, Any], included: list[dict[str, Any]],
+                      rec_by_id: dict[str, dict[str, Any]],
+-                     fulltext_by_pmid: dict[str, str] | None = None) -> dict[str, Any]:
++                     fulltext_by_pmid: dict[str, str] | None = None,
++                     fulltext_coverage: dict[str, str] | None = None) -> dict[str, Any]:
+     if outcome.get("kind") != "harm":
+         return outcome
+     pooled = {_id_key(t.get("id") or t.get("label")) for t in outcome.get("trials") or []}
+@@ -281,7 +294,8 @@ def annotate_outcome(outcome: dict[str, Any], spec: dict[str, Any], included: li
+     by_id = {_id_key(t.get("id") or t.get("label")): t
+              for t in (outcome.get("trials") or []) + (outcome.get("declared_absent_trials") or [])}
+     for item in reporting:
+-        item["source_ladder"] = _ladder(item["id"], rec_by_id, fulltext_by_pmid, by_id.get(item["id"]))
++        item["source_ladder"] = _ladder(item["id"], rec_by_id, fulltext_by_pmid, by_id.get(item["id"]),
++                                        fulltext_coverage)
+     result["harm_reporting_trials_n"] = len(reporting)
+     result["harm_extracted_trials_n"] = len(outcome.get("trials") or [])
+     result["harm_registered_trials_n"] = len(included)
+@@ -315,11 +329,12 @@ def annotate_outcome(outcome: dict[str, Any], spec: dict[str, Any], included: li
+ 
+ def annotate_review(review: dict[str, Any], specs_by_name: dict[str, dict[str, Any]],
+                     included: list[dict[str, Any]], rec_by_id: dict[str, dict[str, Any]],
+-                    fulltext_by_pmid: dict[str, str] | None = None) -> dict[str, Any]:
++                    fulltext_by_pmid: dict[str, str] | None = None,
++                    fulltext_coverage: dict[str, str] | None = None) -> dict[str, Any]:
+     harms = [o for o in review.get("outcomes") or [] if o.get("kind") == "harm"]
+     for outcome in harms:
+         spec = specs_by_name.get(outcome.get("name")) or {"name": outcome.get("name"), "keywords": []}
+-        annotate_outcome(outcome, spec, included, rec_by_id, fulltext_by_pmid)
++        annotate_outcome(outcome, spec, included, rec_by_id, fulltext_by_pmid, fulltext_coverage)
+     if not harms:
+         common = {"name": "registered harms", "keywords": [
+             "major bleeding", "bleeding", "adverse event", "adverse events", "ketoacidosis",
+diff --git a/harness/honest_ratchet.py b/harness/honest_ratchet.py
+index 58045a0d7b..da494832bd 100644
+--- a/harness/honest_ratchet.py
++++ b/harness/honest_ratchet.py
+@@ -40,7 +40,7 @@ MARKERS = {
+     # typed absence codes (lane RR, 2026-09-16). A page that renames the state has not lost it.
+     "declared_absent": ["declared absent", "DECLARED_ABSENT", "OUTCOME_NOT_IN_SOURCE",
+                         "EFFECT_PRESENT_ESTIMAND_CLASS_MISMATCH", "COUNTS_PRESENT_NOT_CORROBORATED",
+-                        "SOURCE_NOT_RETRIEVED", "MULTI_ARM_UNRESOLVED", "TIMEPOINT_MISMATCH",
++                        "SOURCE_NOT_RETRIEVED", "MULTI_ARM_UNRESOLVED", "TIMEPOINT_MISMATCH", "SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE",
+                         "POPULATION_MISMATCH"],
+     "not_assessed": ["not assessed", "NOT_ASSESSED"],
+ }
+diff --git a/harness/page.py b/harness/page.py
+index fd4ff4f749..3117e3b205 100644
+--- a/harness/page.py
++++ b/harness/page.py
+@@ -111,6 +111,8 @@ _ABSENCE_STATE_LABEL = {
+     "NO_OUTCOME_DATA_IN_SOURCE": "declared absent — no outcome data in the retrieved source",
+     "EFFECT_PRESENT_ESTIMAND_CLASS_MISMATCH": "excluded on evidence -- effect present but wrong estimand class",
+     "COUNTS_PRESENT_NOT_CORROBORATED": "not extracted -- arm counts present but percentage corroboration failed",
++    "SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE": "not pooled -- the reported effect and the effect from the source's own "
++                                                  "arm counts disagree; both shown, awaiting adjudication",
+     "MULTI_ARM_UNRESOLVED": "excluded on evidence -- multi-arm contrast unresolved",
+     "TIMEPOINT_MISMATCH": "excluded on evidence -- timepoint mismatch",
+     "POPULATION_MISMATCH": "excluded on evidence -- population or analysis-set mismatch",
+@@ -1465,6 +1467,17 @@ def _trial_inputs(o):
+             src = "<span class='vno' title='" + _e(t.get("verify_basis", "")) + "'>⚠ NOT YET verified against source</span><br>" + _e(t.get("source"))
+         else:
+             src = _e(t.get("source"))
++        discrepancy = t.get("reported_vs_count_derived")
++        if discrepancy:
++            reported, counts = discrepancy["reported"], discrepancy["count_derived"]
++            notice = (
++                f"A7: the source reports {reported['scale']} {reported['effect']} "
++                f"({reported['ci_low']}–{reported['ci_high']}); its own counts "
++                f"{counts['ai']}/{counts['n1i']} v {counts['ci']}/{counts['n2i']} "
++                f"give {counts['scale']} {counts['effect']:.3f} — counts pooled by adjudication "
++                f"(decided by {discrepancy['decided_by']}, {discrepancy['date']})"
++            )
++            src += "<div class='a7-adjudication'>" + _e(notice) + "</div>"
+         cs = t.get("cross_source")
+         if cs:
+             bits = []
+diff --git a/harness/pipeline.py b/harness/pipeline.py
+index bf17e79b8d..e112358363 100644
+--- a/harness/pipeline.py
++++ b/harness/pipeline.py
+@@ -16,6 +16,7 @@ import re
+ from . import extract, screen, scope, verify, locate, unit_of_analysis, funding, estmeasure, design_key
+ from . import fulltext as _ft_mod
+ from . import aact_cache
++from . import a7_adjudication
+ from . import screen_entry
+ from . import comparator_second_pass
+ from . import source_hierarchy as source_hierarchy_mod
+@@ -42,6 +43,8 @@ from . import consumer_consistency as consumer_consistency_mod
+ from . import reason_audit as reason_audit_mod
+ from . import unextracted as unextracted_mod
+ from . import harms as harms_mod
++from . import source_coverage as source_coverage_mod
++from . import candidate_rows as candidate_rows_mod
+ from . import protocol_compiler as protocol_compiler_mod
+ from . import target_endpoint as target_endpoint_mod
+ from . import second_source as second_source_mod
+@@ -326,6 +329,9 @@ def _primacy(r):
+     return 2  # an ordinary journal article
+ 
+ 
++_A7_FIELDS = ("reason", "state", "gross", "terminal", "reported", "count_derived")
++
++
+ def _fulltext_extract(ft, spec, interv, comp, dc):
+     """Full-text rung: the abstract extractor on the PROSE, else on each non-baseline TABLE ROW as its own unit
+     (fulltext.extraction_segments). One admissible row value -> taken; several different row values ->
+@@ -338,6 +344,8 @@ def _fulltext_extract(ft, spec, interv, comp, dc):
+     kw = dict(declared_composite=dc, estimand=spec.get("estimand"))
+     own = _ft_mod.own_result_prose(seg["prose"])
+     fx = extract.extract_trial(own["prose"], spec["keywords"], interv, comp, **kw)
++    if fx.get("state") == extract.SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE and fx.get("terminal"):
++        return fx       # A7: the document disagrees with itself -- reported, not resolved by reading on into its tables
+     if seg.get("unstructured"):
+         # HTML/PDF copy: only an effect+CI REPORTED in a prose sentence is typed evidence here. Arm counts, means and
+         # rates may come from a flattened table (PMID 34138478: '1/16 vs 0/14' read out of an HTML outcome table).
+@@ -1440,6 +1448,15 @@ def _build_outcome(spec, kind, included, rec_by_id, interv, comp, ctgov_results=
+         effect_candidates = candidate_index.get(d["id"], [])
+         ex = extract.extract_trial(rec.get("abstract", ""), spec["keywords"], interv, comp,
+                                    declared_composite=dc, estimand=spec.get("estimand"))
++        if ex.get("state") == extract.SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE and ex.get("terminal"):
++            adjudication = a7_adjudication.resolve(slug, spec["name"], idstr, {**ex, "provenance": "abstract"})
++            if adjudication and adjudication["state"] == "ADJUDICATED_POOL_COUNTS":
++                ex = adjudication["row"]  # Continue through the ordinary source and admissibility guards.
++            else:
++                absent.append({"label": label, "id": idstr, "absent_kind": "machine_absent", "provenance": "abstract",
++                               **{k: ex[k] for k in _A7_FIELDS},
++                               **({"a7_adjudication": "STALE"} if adjudication else {})})
++                continue
+         if not ex.get("absent"):
+             # ESTIMAND-HOMOGENEITY (composite component count): an N-point MACE outcome must not pool a
+             # trial whose own composite has a different component set (e.g. TECOS's 4-point vs 3-point).
+@@ -1455,9 +1472,11 @@ def _build_outcome(spec, kind, included, rec_by_id, interv, comp, ctgov_results=
+                 continue
+             ex["provenance"] = "abstract"
+             t = {"label": label, "id": idstr, **ex}
+-            t = design_key.select_estimator_by_source_hierarchy(
+-                t, _span_effect_candidates(spec, t, effect_candidates, rec.get("abstract", "")), selector_estimand
+-            )
++            # An explicit count decision supersedes automatic estimator preference, not admissibility.
++            if not t.get("reported_vs_count_derived"):
++                t = design_key.select_estimator_by_source_hierarchy(
++                    t, _span_effect_candidates(spec, t, effect_candidates, rec.get("abstract", "")), selector_estimand
++                )
+             if nct and nct in ctgov_results:
+                 cs = _cross_source(t, nct, ctgov_results, spec, interv, comp)
+                 if cs:
+@@ -1482,6 +1501,15 @@ def _build_outcome(spec, kind, included, rec_by_id, interv, comp, ctgov_results=
+         # same round-trip + refuse-on-ambiguity guards; keyword-scoped so it reads the outcome's
+         # own sentences, not the whole document.
+         fx = _fulltext_extract(ft, spec, interv, comp, dc) if ft else None
++        if fx and fx.get("state") == extract.SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE and fx.get("terminal"):
++            adjudication = a7_adjudication.resolve(slug, spec["name"], idstr, {**fx, "provenance": "pmc_fulltext"})
++            if adjudication and adjudication["state"] == "ADJUDICATED_POOL_COUNTS":
++                fx = adjudication["row"]
++            else:
++                absent.append({"label": label, "id": idstr, "absent_kind": "machine_absent", "provenance": "pmc_fulltext",
++                               **{k: fx[k] for k in _A7_FIELDS},
++                               **({"a7_adjudication": "STALE"} if adjudication else {})})
++                continue
+         if fx and not fx.get("absent"):
+             # THE SAME ESTIMAND-HOMOGENEITY GUARDS AS THE ABSTRACT ROUTE.
+             #
+@@ -1509,9 +1537,10 @@ def _build_outcome(spec, kind, included, rec_by_id, interv, comp, ctgov_results=
+             t = {"label": label, "id": idstr, **fx}
+             # Resolve label-only candidates against the document the number CAME FROM, not the
+             # abstract: a full-text row's definition span lives in the full text.
+-            t = design_key.select_estimator_by_source_hierarchy(
+-                t, _span_effect_candidates(spec, t, effect_candidates, ft), selector_estimand
+-            )
++            if not t.get("reported_vs_count_derived"):
++                t = design_key.select_estimator_by_source_hierarchy(
++                    t, _span_effect_candidates(spec, t, effect_candidates, ft), selector_estimand
++                )
+             trials.append(t)
+             continue
+         # BOTTOM OF THE SOURCE HIERARCHY: a committed, HAND-VERIFIED structured arm-level entry
+@@ -1573,7 +1602,10 @@ def _build_outcome(spec, kind, included, rec_by_id, interv, comp, ctgov_results=
+             row["verified_passage_location"] = bound.get("passage_location")
+             trials.append(row)
+             continue
+-        absent.append({"label": label, "id": idstr, "absent_kind": "machine_absent", "reason": ex["reason"]})
++        # a GROSS A7 mismatch no lower rung resolved keeps its typed state and both values (was an untyped string)
++        absent.append({"label": label, "id": idstr, "absent_kind": "machine_absent", "reason": ex["reason"],
++                       **({k: ex[k] for k in _A7_FIELDS}
++                          if ex.get("state") == extract.SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE else {})})
+     # MANDATORY ADMISSIBILITY (every route converges here): a row is pooled only if its bound endpoint
+     # is the declared outcome. Exact targets pass; a near match passes only under the outcome's explicit
+     # `allow_near_match` declaration with nothing missing; unbound/different/component-only rows are
+@@ -1747,7 +1779,7 @@ def _build_outcome(spec, kind, included, rec_by_id, interv, comp, ctgov_results=
+         elif t.get("effect") is not None:
+             t["derivation"] = t.get("derivation") or "reported"
+         design_key.stamp_trial(t, rec_by_id, registry_designs or {}, selector_estimand)
+-        if design_key.maybe_use_published_adjusted(t, selector_estimand):
++        if not t.get("reported_vs_count_derived") and design_key.maybe_use_published_adjusted(t, selector_estimand):
+             t.setdefault("selection_rule", "PUBLISHED_ADJUSTED_TARGET_CLASS")
+             t.setdefault("alternatives", [])
+             t["verified"], t["verify_basis"] = verify.verify_pooled(t, ab)
+@@ -2605,10 +2637,24 @@ def build_review_core(slug, config, records, protocol_sha):
+                 reason=_t.get("reason"),
+                 absent_kind=_t.get("absent_kind"),
+                 row=_t,
++                # E1: the absence is conditional on the coverage of what was searched (held bytes + census)
++                coverage=source_coverage_mod.coverage_for(slug, _pid, _ft),
++                # A7: a reported effect is checked against the counts its own percentages + arm sizes imply
++                arm_terms=(config.get("intervention_terms", ["colchicine"]),
++                           config.get("comparator_terms", ["placebo", "control"])),
+             )
+             for _ak, _av in _ann.items():
+                 if _av not in (None, "", []):
+                     _t[_ak] = _av
++            # D3 (r26-01 ESCAPe): a refusal on WINDOW grounds is complete only when every candidate row of this
++            # outcome in the held FULLTEXT has been assessed with the same window rule. Annotates; admits nothing.
++            if (_t.get("reason_code") == absence_mod.TIMEPOINT_MISMATCH
++                    or "measurement window" in str(_t.get("reason") or "")):
++                _aud = candidate_rows_mod.audit_refusal(slug, _pid, _t, _kws, _o.get("name"), _sp.get("timepoint"))
++                _t["candidate_rows_audit"] = {
++                    "state": _aud["state"], "n_candidates": len(_aud["candidates"]),
++                    "unassessed": [{k: c[k] for k in ("table", "label", "cells", "window", "assessment")}
++                                   for c in _aud.get("unassessed") or []]}
+     # COMPATIBILITY-UNDERLYING CHECK (lane CK): derive the compatibility dimensions from every pooled trial row
+     # and its committed source text; an asserted uniform key the rows do not support is relabelled mixed/trial-defined.
+     compat_check_mod.enrich(review, records)
+@@ -2629,7 +2675,9 @@ def build_review_core(slug, config, records, protocol_sha):
+             eligibility_chain_mod.apply_admissions(review, config, records, _md)
+         except OSError:
+             pass
+-    harms_mod.annotate_review(review, _spec_by_name, included, rec_by_id, ftbp)
++    harms_mod.annotate_review(review, _spec_by_name, included, rec_by_id, ftbp,
++                              {str(_p): source_coverage_mod.coverage_for(slug, _p, _t)["fulltext"]
++                               for _p, _t in (ftbp or {}).items()})
+     # PROTOCOL COMPILER (two independent sources): compare the PROSE protocol against the executable
+     # config so a divergence (estimand, analysis set, design masking AND/OR) between the registered
+     # prose and the machine rules cannot pass -- the tocilizumab self-certification defect (a check
+diff --git a/harness/reason_audit.py b/harness/reason_audit.py
+index 6950b02982..c8e21a8e1b 100644
+--- a/harness/reason_audit.py
++++ b/harness/reason_audit.py
+@@ -21,6 +21,7 @@ NOT_VERIFIABLE = "NOT_VERIFIABLE"
+ 
+ _VALUE_PRESENT_CODES = {
+     absence.COUNTS_PRESENT_NOT_CORROBORATED,
++    absence.SOURCE_REPORTED_AND_COUNT_DERIVED_DISAGREE,  # A7: two values held
+     absence.EFFECT_PRESENT_ESTIMAND_CLASS_MISMATCH,
+     absence.EXTRACTION_NOT_PERFORMED,
+     absence.REFUSED_ON_EVIDENCE,
+diff --git a/harness/source_coverage.py b/harness/source_coverage.py
+new file mode 100644
+index 0000000000..6db12126bf
+--- /dev/null
++++ b/harness/source_coverage.py
+@@ -0,0 +1,249 @@
++"""SOURCE COVERAGE from held bytes (external audit E1: r3 #1, r6 omarigliptin, r7 #4, r17-03, r27-03 Moll, r28 STRENGTH).
++
++A file's presence is not coverage. A PMC "publisher does not allow downloading" response, an XML with no <body>, or a
++repository portal page all sat in the cache as "full text", and the pages said "held full text: CHECKED" and declared
++outcomes absent from them. Every held source object gets ONE coverage label computed from its own bytes:
++
++  FULLTEXT       the article's body is held (XML <body> with text, or prose carrying the article's sections)
++  FULL_ABSTRACT  a complete abstract: every unit of a retained PubMed acquisition is preserved (see abstract_label)
++  EXCERPT        part of a document: a self-declared excerpt, a short / sectionless text, an abridged abstract
++  SUMMARY        a generated compression or summarisation (never a representation of the source)
++  METADATA       a portal / landing page: bibliographic metadata, at most an abstract
++  STUB           no content was delivered: the PMC no-download response, an XML with front matter and no <body>
++
++The labels are DEFINED as the bundle's coverage_status (scripts/build_bundle.py VOCABULARY), not a parallel list:
++FULLTEXT = COMPLETE_SOURCE scope, FULL_ABSTRACT = COMPLETE_ABSTRACT, EXCERPT / SUMMARY = EXCERPT_ONLY, METADATA / STUB =
++no representation of the content. Its asymmetric rule applies: an ABSENCE claim may rest only on a COMPLETE_* object for
++the scope searched (absence_licensed).
++"""
++from __future__ import annotations
++
++import hashlib
++import re
++
++LABELS = ("FULLTEXT", "FULL_ABSTRACT", "EXCERPT", "SUMMARY", "METADATA", "STUB")
++BUNDLE_COVERAGE = {"FULLTEXT": "COMPLETE_SOURCE", "FULL_ABSTRACT": "COMPLETE_ABSTRACT", "EXCERPT": "EXCERPT_ONLY",
++                   "SUMMARY": "EXCERPT_ONLY", "METADATA": None, "STUB": None}
++SCOPE = {"FULLTEXT": "fulltext", "FULL_ABSTRACT": "abstract"}
++
++PMC_NO_DOWNLOAD = "does not allow downloading of the full text"
++# a self-declared coverage header written by an acquisition step ('SOURCE EXCERPT -- NOT A COMPLETE DOCUMENT
++# (coverage: EXCERPT_ONLY)', cache/spironolactone-hfref-mortality/ft_28824029.txt): the file's own statement wins
++_DECLARED = re.compile(r"\(coverage:\s*([A-Z_]+)\)")
++_DECLARED_GENERIC = re.compile(r"NOT A COMPLETE DOCUMENT")   # only when no '(coverage: X)' names a label (agy r3 #1)
++# the ROOT element of a JATS document (after any XML declaration / doctype): an XHTML page behind '<?xml' is not JATS
++# (codex e1-cov-r3 g1#1, agy r3 #2)
++_ROOT_ELEMENT = re.compile(r"<(?![?!])([\w.-]+:)?([\w.-]+)")
++# repository / portal page markers (Pure 'Research output', Scopus counts, an RIS export block)
++_PORTAL = re.compile(r"Research output\s*:\s*Contribution to journal|Citations\s*\(Scopus\)|Overview\s+Fingerprint"
++                     r"|^\s*(?:UR|ER|DO|AN|SN|M3)\s+-\s", re.M)
++# section words of an article body, matched as words anywhere (flattened JATS loses the line breaks)
++_SECTIONS = (re.compile(r"\b(?:Introduction|INTRODUCTION|Background|BACKGROUND)\b"),
++             re.compile(r"\b(?:Methods|METHODS|Materials and [Mm]ethods|MATERIALS AND METHODS|Study [Dd]esign)\b"),
++             re.compile(r"\b(?:Results|RESULTS)\b"),
++             re.compile(r"\b(?:Discussion|DISCUSSION)\b"))
++_JATS_START = ("<?xml", "<pmc-articleset", "<article", "<!doctype pmc-articleset", "<!doctype article")
++_HTML_START = ("<!doctype html", "<html")
++_HTTP_ERROR = re.compile(r"<(?:title|h1)>\s*(?:[45]\d\d\b[^<]*|(?:Gateway Time-?out|Bad Gateway|Service Unavailable|"
++                         r"Not Found|Forbidden|Access Denied|Too Many Requests)[^<]*)</(?:title|h1)>", re.I)
++# <body>, <jats:body>, <body/> -- and never <body-matter> ('-' is a word boundary for \b: agy r3 #3)
++_TAG_BODY_OPEN = re.compile(r"<(?:[\w.-]+:)?body(?=[\s/>])[^>]*?(/?)>", re.I)
++FULLTEXT_MIN_CHARS = 8000          # prose: a full article; an abstract with 'Methods: ... Results:' labels is shorter
++REVISION_MIN_SIMILARITY = 0.97     # a revised PubMed record (spelling / one corrected word) v an abridgement (OMNeON: 0.69)
++REVISION_MAX_LENGTH_DELTA = 0.03
++REVISION_MIN_UNIT_COVERAGE = 0.6   # and EVERY acquired unit >= 60% present in runs of >= RUN_WORDS words (case- and
++                                   # punctuation-normalised): a reworded unit passes (41831311 0.84, a changed URL 0.63),
++                                   # a dropped unit scores ~0 -- and no number may be lost or changed (_numbers)
++RUN_WORDS = 4
++
++
++def _norm_words(x: str) -> str:
++    # all punctuation is a word separator here ('www.clinicaltrials.gov' v 'clinicaltrials.gov'); numbers are compared
++    # separately and exactly (_numbers), so nothing numeric is lost by this
++    return re.sub(r"[^\w\s]", " ", (x or "").lower())
++
++
++def _numbers(x: str) -> list:
++    """Every number in a text, with multiplicity: a revision may reword, never lose or change a number."""
++    return sorted(re.findall(r"\d+(?:[.·]\d+)?", x or ""))
++_DECLARED_LABEL = {"EXCERPT_ONLY": "EXCERPT", "EXCERPT": "EXCERPT", "SUMMARY": "SUMMARY", "METADATA": "METADATA",
++                   "STUB": "STUB", "UNKNOWN_COMPLETENESS": "EXCERPT"}
++
++
++def _text(raw) -> str:
++    t = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw or "")
++    return t.lstrip("\ufeff")                     # a UTF-8 BOM is not content (codex e1-cov-r2 g1#3)
++
++
++def label_document(raw) -> dict:
++    """{label, reason, bundle_coverage, chars}: the coverage of ONE held file, from its bytes alone."""
++    t = _text(raw)
++    head = t.lstrip()[:300].lower()
++    out = lambda lab, why: {"label": lab, "reason": why, "bundle_coverage": BUNDLE_COVERAGE[lab], "chars": len(t)}  # noqa: E731
++    # evidence that nothing was delivered comes first: no header can outrank it (codex e1-cov-r1 g1#2)
++    if PMC_NO_DOWNLOAD in t:
++        return out("STUB", "PMC_NO_DOWNLOAD")
++    if not t.strip():
++        return out("STUB", "EMPTY")
++    if _HTTP_ERROR.search(t[:2000]) and len(t) < 5000:
++        # a saved server error response ('504 Gateway Time-out', comparators 24963045 / 38128217) delivered nothing
++        return out("STUB", "HTTP_ERROR_PAGE")
++    m = _DECLARED.search(t[:600])
++    declared = m.group(1) if m else ("EXCERPT_ONLY" if _DECLARED_GENERIC.search(t[:600]) else None)
++    if declared and declared not in ("COMPLETE_SOURCE", "COMPLETE_ABSTRACT"):
++        # a header may LOWER coverage (an acquisition step saying 'this is an excerpt'); it never RAISES it: a
++        # declared COMPLETE_* is ignored and the bytes decide (codex e1-cov-r1 g1#2); a declared METADATA / STUB keeps
++        # its own label (agy e1-cov-r1-agy #2), even beside the generic phrase (agy r3 #1)
++        return out(_DECLARED_LABEL.get(declared, "EXCERPT"), f"SELF_DECLARED:{declared}")
++    # portal / landing-page markers before any structure: an HTML page is never JATS (codex e1-cov-r2 g1#1)
++    if _PORTAL.search(t):
++        return out("METADATA", "PORTAL_PAGE")
++    if head.startswith(_HTML_START):
++        return out("METADATA", "HTML_PAGE")
++    root = _ROOT_ELEMENT.search(t)
++    if head.startswith(_JATS_START) and root and root.group(2).lower() == "html":
++        return out("METADATA", "HTML_PAGE")          # XHTML behind an XML declaration (codex r3 #1, agy r3 #2)
++    if head.startswith(_JATS_START):
++        mo = _TAG_BODY_OPEN.search(t)
++        if not mo:
++            return out("STUB", "XML_NO_BODY")
++        if mo.group(1) == "/":                       # <body/>: delivered nothing (agy e1-cov-r1-agy #3)
++            return out("STUB", "XML_EMPTY_BODY")
++        # a JATS <body> IS the article's complete body however short (a research letter's body is a few hundred
++        # words: comparators 27757047): length is never coverage. Only an empty body delivered nothing -- and a body
++        # with no closing tag is a TRUNCATED download, never complete (codex e1-cov-r1 g1#1). Namespace prefixes
++        # (<jats:body>) are bodies too (agy e1-cov-r1-agy #1).
++        close = re.search(r"</(?:[\w.-]+:)?body\s*>", t[mo.end():], re.I)
++        if not close:
++            return out("EXCERPT", "XML_TRUNCATED")
++        body = re.sub(r"<[^>]+>", " ", t[mo.end():mo.end() + close.start()])
++        if re.sub(r"\s+", " ", body).strip():
++            return out("FULLTEXT", "XML_BODY")
++        return out("STUB", "XML_EMPTY_BODY")
++    groups = sum(1 for rx in _SECTIONS if rx.search(t))
++    if len(t) >= FULLTEXT_MIN_CHARS and groups >= 3:
++        return out("FULLTEXT", f"PROSE_SECTIONS:{groups}")
++    return out("EXCERPT", f"PROSE_NOT_A_BODY:chars={len(t)},sections={groups}")
++
++
++def abstract_label(held_abstract: str, acquired_units: list | None) -> dict:
++    """An abstract's coverage against a RETAINED PubMed acquisition (scripts/build_bundle.preservation_record units):
++    FULL_ABSTRACT only when every unit is preserved verbatim and nothing else is held; EXCERPT when units are missing;
++    no acquisition -> label None (UNKNOWN_COMPLETENESS), never assumed full."""
++    held = re.sub(r"\s+", " ", held_abstract or "").strip()
++    if acquired_units is None:
++        return {"label": None, "reason": "NO_RETAINED_ACQUISITION", "bundle_coverage": "UNKNOWN_COMPLETENESS"}
++    if not held:
++        return {"label": "METADATA", "reason": "NO_ABSTRACT_HELD", "bundle_coverage": None}
++    # whitespace inside a section label is whitespace (PubMed prints 'METHODS AND RESULTS'; the cache 'METHODS AND
++    # RESULTS'): the bundle's own documented normalisation, applied to the label as it is to the text
++    units = [dict(u, label=re.sub(r"\s+", " ", u["label"]).strip()) if u.get("label") else u for u in acquired_units]
++    pres = preservation_record(held, units)
++    if pres["verdict"] == "PRESERVED":
++        return {"label": "FULL_ABSTRACT", "reason": f"ALL_{pres['preserved']}_UNITS_PRESERVED",
++                "bundle_coverage": "COMPLETE_ABSTRACT", "version_differs": False, "preservation": pres}
++    # PubMed REVISES records (spelling, a corrected word): a held text as long as the current record and nearly
++    # identical to it is a complete abstract of an EARLIER revision, not an abridgement. Recorded as version_differs
++    # (a discrepancy to show, never hidden); an abridgement loses length and content and stays EXCERPT.
++    import difflib
++    acq = " ".join(((u["label"] + ": ") if u.get("label") else "") + u["text"] for u in units)
++    ratio = difflib.SequenceMatcher(None, held, acq, autojunk=False).ratio()
++
++    def unit_covered(u):
++        # the share of THIS unit's WORDS found in the held text in runs of >= RUN_WORDS consecutive words: whole-text
++        # similarity can hide a wholly missing unit (codex e1-cov-r1 g1#3), and scattered single characters can fake
++        # coverage (codex e1-cov-r2 g1#2). A unit shorter than RUN_WORDS must be present verbatim (normalised).
++        words = re.findall(r"\S+", _norm_words(u["text"]))
++        if not words:
++            return True
++        if len(words) < RUN_WORDS:
++            # a short unit must be a whole SENTENCE of the held text, not a substring: 'No deaths.' is not preserved by
++            # 'No deaths were excluded from the analysis.' (codex e1-cov-r2 g1#2)
++            core = re.escape(u["text"].strip().rstrip(".;:").strip())
++            return bool(re.search(r"(?:^|[.;:]\s+)" + core + r"\s*(?:[.;:]|$)", held))
++        hw = re.findall(r"\S+", _norm_words(held))
++        blocks = difflib.SequenceMatcher(None, words, hw, autojunk=False).get_matching_blocks()
++        return sum(b.size for b in blocks if b.size >= RUN_WORDS) >= REVISION_MIN_UNIT_COVERAGE * len(words)
++    if ratio >= REVISION_MIN_SIMILARITY and abs(len(held) - len(acq)) <= REVISION_MAX_LENGTH_DELTA * max(len(acq), 1) \
++            and all(unit_covered(u) for u in units) and _numbers(held) == _numbers(acq):
++        return {"label": "FULL_ABSTRACT", "reason": f"REVISED_RECORD:similarity={ratio:.3f},chars={len(held)}v{len(acq)}",
++                "bundle_coverage": "COMPLETE_ABSTRACT", "version_differs": True, "preservation": pres}
++    return {"label": "EXCERPT", "version_differs": None, "reason": f"UNITS_MISSING:{pres['missing']}/{len(pres['units'])}"
++            + (f";EXTRA_CHARS:{pres['extra_chars_in_cached_not_in_acquired']}" if pres["extra_chars_in_cached_not_in_acquired"] else ""),
++            "bundle_coverage": "EXCERPT_ONLY", "preservation": pres}
++
++
++def preservation_record(cached_abstract: str, units: list) -> dict:
++    """The bundle's own preservation record (scripts/build_bundle.preservation_record), imported, never re-implemented."""
++    import os
++    import sys
++    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++    if os.path.join(root, "scripts") not in sys.path:
++        sys.path.insert(0, os.path.join(root, "scripts"))
++    import build_bundle
++    return build_bundle.preservation_record(cached_abstract, units)
++
++
++def absence_licensed(searched: list, scope: str = "abstract") -> bool:
++    """The bundle's asymmetric rule, for the evidential SCOPE of the claim (agy e1-cov-r1-agy #4): 'not in the abstract'
++    needs a complete ABSTRACT (a held article body says nothing about whether the abstract was acquired: codex
++    e1-cov-r3 g1#2); 'not reported by the trial report' needs a FULLTEXT. An unknown scope fails closed (ValueError:
++    codex e1-cov-r3 g1#3). searched = [label, ...] of the objects actually read."""
++    need = {"abstract": "COMPLETE_ABSTRACT", "fulltext": "COMPLETE_SOURCE"}.get(scope)
++    if need is None:
++        raise ValueError(f"absence scope must be 'abstract' or 'fulltext', not {scope!r}")
++    return any(BUNDLE_COVERAGE.get(lab) == need for lab in searched or [])
++
++
++def sha256(raw) -> str:
++    return hashlib.sha256(raw if isinstance(raw, (bytes, bytearray)) else _text(raw).encode("utf-8")).hexdigest()
++
++
++_COVERAGE_CACHE: dict = {}
++
++
++def _registry(root: str) -> dict:
++    """registry/source_coverage.json (scripts/source_coverage_sweep.py; CI checks it is current), loaded once."""
++    import json
++    import os
++    if root not in _COVERAGE_CACHE:
++        p = os.path.join(root, "registry", "source_coverage.json")
++        _COVERAGE_CACHE[root] = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else {}
++    return _COVERAGE_CACHE[root]
++
++
++def coverage_for(slug: str, pid, fulltext_text=None, root: str | None = None) -> dict:
++    """The coverage of what a reader holds for one trial record: {abstract, abstract_reason, fulltext, fulltext_reason}.
++    abstract: the census label of cache/<slug>/records.json#PMID-<pid> (None = no retained acquisition = UNKNOWN, which
++    licenses no absence). fulltext: the label of the HELD BYTES (cache/<slug>/ft_<pid>.txt|.xml) -- never of a parsed
++    rendering, which loses the PMC no-download marker -- else of the recorded text a caller passes; None if none."""
++    import os
++    root = root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++    pid = str(pid or "").replace("PMID ", "").strip()
++    ab = (_registry(root).get("abstracts") or {}).get(f"cache/{slug}/records.json#PMID-{pid}") or {}
++    out = {"abstract": ab.get("label"), "abstract_reason": ab.get("reason") or "NO_RETAINED_ACQUISITION",
++           "fulltext": None, "fulltext_reason": None}
++    acq = ab.get("acquisition") or {}
++    if ab.get("label") == "EXCERPT" and acq.get("path") and os.path.isfile(os.path.join(root, acq["path"])):
++        # the cached copy is abridged but the VERBATIM acquisition is held: an absence check searches the best-coverage
++        # object held (the served cache is not rewritten; replacing it is the captain's decision)
++        raw = open(os.path.join(root, acq["path"]), "rb").read()
++        if sha256(raw) == acq.get("sha256"):
++            import sys
++            if os.path.join(root, "scripts") not in sys.path:
++                sys.path.insert(0, os.path.join(root, "scripts"))
++            import build_bundle
++            units = build_bundle.abstract_units(raw)
++            out["complete_abstract_text"] = " ".join(((u["label"] + ": ") if u.get("label") else "") + u["text"]
++                                                     for u in units)
++            out["complete_abstract_ref"] = {"path": acq["path"], "sha256": acq["sha256"]}
++    for ext in ("txt", "xml"):
++        p = os.path.join(root, "cache", slug, f"ft_{pid}.{ext}")
++        if os.path.isfile(p):
++            d = label_document(open(p, "rb").read())
++            out.update(fulltext=d["label"], fulltext_reason=d["reason"])
++            return out
++    if fulltext_text:
++        d = label_document(fulltext_text)
++        out.update(fulltext=d["label"], fulltext_reason=d["reason"])
++    return out
+diff --git a/regex_layer/specs.py b/regex_layer/specs.py
+index ec0a6c0a0d..98e3ced2d6 100644
+--- a/regex_layer/specs.py
++++ b/regex_layer/specs.py
+@@ -162,6 +162,45 @@ SPECS = {
+                        "trigger": r"primary|secondary|composite", "plants": {
+                            "accept": ["primary endpoint", "the composite outcome"],
+                            "refuse": ["major cardiovascular events", "death from any cause"]}},
++    # ---- A7 (reported v count-derived, coverage lane, 14 Oct) ----
++    "_RT_ADJUSTED": {"kind": "classifier",
++                     "spec": "the reported ratio is a different estimand from crude counts: adjusted / model-based "
++                             "(regression, 'control for') or a RATE ratio -- not compared at rounding precision",
++                     "trigger": r"adjust|regression|control|rate ratio|\baOR\b|\baRR\b|\baHR\b|\bIRR\b", "plants": {
++                         "accept": ["the adjusted relative risk was 0.29",
++                                    "logistic regression to control for other factors gave an odds ratio 0.25",
++                                    "died within 28 days (rate ratio 0.85"],
++                         "refuse": ["unadjusted RR 0.50", "relative risk 0.49; 95% ci 0.24-0.65"]}},
++    "_NUM_TOKEN": {"kind": "classifier",
++                   "spec": "a number as printed, including one with no leading zero ('.50')",
++                   "trigger": r"\d", "plants": {
++                       "accept": ["RR .50", "RR 0.59"],
++                       "refuse": ["relative risk", "no value"]}},
++    "_RATIO_VALUE": {"kind": "extractor", "fields": ["label", "point"],
++                     "spec": "a ratio label and the value printed after it ('RR 0.50', 'relative risk was 0.49')",
++                     "trigger": r"\bRR\b|\bOR\b|\bHR\b|ratio|relative risk", "plants": {
++                         "accept": [("RR 0.50 (95% CI 0.30-0.80)", ("RR", "0.50")),
++                                    ("the relative risk was 0.49;", ("relative risk", "0.49")),
++                                    ("odds ratio .25", ("odds ratio", ".25"))],
++                         "refuse": ["relative risk (0.49", "RR; 0.5"]}},
++    "_NEXT_ESTIMATE": {"kind": "extractor", "fields": ["label"],
++                       "spec": "where the next estimate in a sentence begins: its label and a qualifier before it",
++                       "trigger": r"\bRR\b|\bOR\b|\bHR\b|ratio|relative risk", "plants": {
++                           "accept": [(", adjusted RR 0.60", ("RR",)), ("; crude odds ratio 1.2", ("odds ratio",))],
++                           "refuse": ["(95% CI 0.30-0.80)", ", adjusted for age"]}},
++    "_PCT_PAIR": {"kind": "extractor", "fields": ["percent_first", "percent_second"],
++                  "spec": "a bare percentage pair with no event counts ('30% vs 55.5% of patients')",
++                  "trigger": r"%", "plants": {
++                      "accept": [("experienced in 30% vs 55.5% of patients", ("30", "55.5")),
++                                 ("12.5 % versus 20 % of children", ("12.5", "20"))],
++                      "refuse": ["30% of patients", "3/10 (30%) v 5/9"]}},
++    "_PCT_NOT_A_PROPORTION": {"kind": "classifier",
++                              "spec": "the sentence's percentages are estimates or rates, not observed event proportions",
++                              "trigger": r"kaplan|estimat|cumulative|probabil|per|person|annual|rate", "plants": {
++                                  "accept": ["kaplan-meier estimated mortality was 30% vs 50%",
++                                             "the cumulative incidence was 30% vs 50%"],
++                                  "refuse": ["mortality was 30% vs 50% in the two groups",
++                                             "aad was experienced in 30% vs 55.5% of patients"]}},
+ }
+ 
+ 
+@@ -314,3 +353,33 @@ INLINE_SPECS.update(_WHOLE_NUMBERS)
+ from regex_layer.specs_g1_analysis_set import SITE_SPECS as _G1_ANALYSIS_SET  # noqa: E402
+ 
+ INLINE_SPECS.update(_G1_ANALYSIS_SET)
++
++# harness/extract.py -- A7 (reported v count-derived), coverage lane, 14 Oct
++INLINE_SPECS.update({
++    "extract.py:sub:7b4eac99d8": {
++        "kind": "search", "what": "_reported_occurrence: collapse whitespace in a ratio label ('relative  risk')",
++        "plants": {"accept": [("relative  risk", None), ("hazard\nratio", None)],
++                   "refuse": ["relativerisk", "RR"]}},
++    "extract.py:search:133ae5728a": {
++        "kind": "search", "what": "_reported_occurrence: where the reported value's own clause ends (';' or sentence "
++                                  "end; a decimal point is not an end)",
++        "plants": {"accept": [("; adjusted RR 0.60", None), (". The next sentence", None), ("end.", None)],
++                   "refuse": ["(95% CI 0.30-0.80), adjusted for age", "0.5 times"]}},
++    "extract.py:sub:60ae28a614": {
++        "kind": "search", "what": "percentage_implied_counts: a p value, removed before testing whether the sentence "
++                                  "carries numbers of its own",
++        "plants": {"accept": [("(p = 0.375)", None), ("p<.05", None)],
++                   "refuse": ["10 in the LGG group", "pre-hospital"]}},
++    "extract.py:search:159a89219d#3": {
++        "kind": "search", "what": "percentage_implied_counts: the sentence still carries a number of its own",
++        "plants": {"accept": [("among the 5 patients", None)], "refuse": ["of patients in the LGG groups vs placebo"]}},
++    "extract.py:search:49d1e3511c": {
++        "kind": "search", "what": "percentage_implied_counts: the sentence names a subset or any population",
++        "plants": {"accept": [("among the safety-evaluable patients", None), ("in the per-protocol set", None),
++                              ("in the analysed population", None)],
++                   "refuse": ["of patients in the lgg groups vs placebo"]}},
++    "extract.py:search:4c502f11b5": {
++        "kind": "search", "what": "percentage_implied_counts: an explicit 'respectively' licenses arms named before the "
++                                  "pair to set its order",
++        "plants": {"accept": [("20% vs 40%, respectively", None)], "refuse": ["compared with placebo, 30% vs 50%"]}},
++})

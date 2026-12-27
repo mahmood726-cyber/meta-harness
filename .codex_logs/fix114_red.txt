@@ -1,0 +1,60 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+_________________ test_owned_sites_without_plants_only_shrink _________________
+
+    def test_owned_sites_without_plants_only_shrink():
+        owned = set(DEBT["owned_files"])
+        have = planted()
+        now = {s["site"] for s in sites() if s["file"] in owned and s["site"] not in have}
+        debt = set(DEBT["sites"])
+>       assert sorted(now - debt) == [], "a new regex site without a plant in a regex-layer file: add plants (regex_layer/specs.py)"
+E       AssertionError: a new regex site without a plant in a regex-layer file: add plants (regex_layer/specs.py)
+E       assert ['extract.py:...r:b96cefac82'] == []
+E         
+E         Left contains 3 more items, first extra item: 'extract.py:findall:9c5ae57564'
+E         Use -v to get more diff
+
+tests\test_regex_inventory.py:35: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_regex_inventory.py::test_owned_sites_without_plants_only_shrink
+1 failed in 31.94s
+
+FF                                                                       [100%]
+================================== FAILURES ===================================
+_____________ test_hhf_cache_is_reproducible_from_retained_source _____________
+
+    def test_hhf_cache_is_reproducible_from_retained_source():
+        expected = recover()
+        data = json.loads((ROOT / "cache" / SLUG / "verified_effects.json").read_text(encoding="utf-8"))
+        entries = data.get(PMID, [])
+        entries = entries if isinstance(entries, list) else [entries]
+>       assert expected in entries
+E       AssertionError: assert {'ci_high': 1.05, 'ci_low': 0.35, 'document_ref': 'registry/source_acquisitions/dpp4-mace-t2d/pubmed_efetch_2026-10-11/28893244.xml', 'document_sha256': '433b510d47f27f6dcb77b402ed540ee61a995093df8636ffaa1d936af28d579a', ...} in [{'document_ref': 'outputs/handover/in3/aact/reported_event_totals.txt', 'kind': 'typed_refusal', 'outcome': 'Adverse ...orted_events.txt', 'kind': 'typed_refusal', 'outcome': 'Acute pancreatitis', 'provenance': 'REFUSED_ON_EVIDENCE', ...}]
+
+tests\test_fix114_hhf.py:15: AssertionError
+__________________ test_hhf_recovery_binds_to_held_document ___________________
+
+    def test_hhf_recovery_binds_to_held_document():
+        from harness.hand_binding import bind_hand_row
+        config = json.loads((ROOT / "topics" / f"{SLUG}.json").read_text(encoding="utf-8"))
+        row = recover()
+        spec = next(s for s in config["harm_outcomes"] if s["name"] == row["outcome"])
+        bound = bind_hand_row(spec, dict(row, id=PMID))
+>       assert bound["state"] == "BOUND", {k: v for k, v in bound.items() if k != "candidates"}
+               ^^^^^^^^^^^^^^
+E       KeyError: 'state'
+
+tests\test_fix114_hhf.py:24: KeyError
+=========================== short test summary info ===========================
+FAILED tests/test_fix114_hhf.py::test_hhf_cache_is_reproducible_from_retained_source
+FAILED tests/test_fix114_hhf.py::test_hhf_recovery_binds_to_held_document - K...
+2 failed in 16.11s
+
+Publication harm gate BEFORE rebuild:
+[]
+
+Full publication gate BEFORE rebuild:
+(False, ['CERTIFICATE.json release_sha256 mismatch: recomputed c4d486c557d3e32e149b7112c2211ed079868182f2fe8e461da35daea9a2915c vs saved 6a2e8c5987abcb68940b16507248fd87d814c65e57d5101c89f4b413d0356789', 'L1: offline replay could not execute (Unknown verified input kind) — cannot confirm reproduction', 'L1: HARMS_INCOMPLETE -- Hospitalization for heart failure: HARMS_INCOMPLETE -- 1 known reported outcome(s) unresolved (28893244) among 3 source-reporting trial(s); extracted k=2. The page must not render this as harm absence.'])
+
+Ratchet BEFORE acknowledgements:
+['declared_absent: base count 83, new count 80', 'not_assessed: base count 24, new count 23']

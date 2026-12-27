@@ -194,3 +194,31 @@ def test_PLANT_a_missing_committed_reference_is_a_fail_not_a_crash(monkeypatch, 
                             if not ln.endswith("*review12/results.json")), encoding="utf-8")
     rows, bad = vea.run()
     assert bad >= 1 and any(r["verdict"] == "FAIL" and "MISSING_REFERENCE" in r["detail"] for r in rows)
+
+
+# ------------------------------------------------- a supersession must pin the value its signed item SIGNED (V14-02)
+def test_PLANT_a_supersession_pinning_a_value_its_signed_item_did_not_sign_is_refused():
+    """V14-02 signed 'k 2 -> 4, 1.1296 (CI withheld) -> 0.9704 (0.6317-1.4908)'. The served k=3 pool 0.9744 was never
+    signed; an entry naming V14-02 but pinning 0.9744 would excuse it if only 'served == pinned' were checked."""
+    signed = vea._signed_items()
+    unsigned = {"check": "dpp4 HHF estimate", "signed_item": "V14-02", "served": 0.9744}
+    assert vea._valid_supersession(unsigned, 0.9744, signed) is False
+    for check, pinned in (("dpp4 HHF estimate", 0.9704), ("x CI low", 0.6317), ("x CI high", 1.4908)):
+        assert vea._valid_supersession({"check": check, "signed_item": "V14-02", "served": pinned}, pinned, signed)
+    # the k count after an arrow is not a pooled result value
+    assert vea._valid_supersession({"check": "x", "signed_item": "V14-02", "served": 4}, 4, signed) is False
+
+
+def test_PLANT_a_signed_item_with_no_result_arrow_excuses_nothing():
+    signed = {"V99-01": "dpp4 hHF: admitted a trial; pool recomputed"}
+    assert vea._valid_supersession({"check": "x", "signed_item": "V99-01", "served": 0.97}, 0.97, signed) is False
+
+
+def test_every_committed_supersession_pins_a_signed_result_value():
+    import json as _json
+    entries = _json.load(open(os.path.join(vea.EXT, "superseded.json"), encoding="utf-8"))["superseded"]
+    signed = vea._signed_items()
+    for e in entries:
+        pins = e["served"] if isinstance(e.get("served"), dict) else {e["check"]: e.get("served")}
+        for lbl, v in pins.items():
+            assert vea._valid_supersession({"signed_item": e["signed_item"], "served": v}, v, signed), (e["check"], lbl)

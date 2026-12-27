@@ -1417,6 +1417,9 @@ def _build_outcome(spec, kind, included, rec_by_id, interv, comp, ctgov_results=
                 ref = rec["retained_abstract_ref"]
                 t.update(document_ref=ref["path"], document_sha256=ref["sha256"],
                          source_span=t.get("endpoint_result_span") or t.get("source"))
+                if rec.get("source_report_pmid"):
+                    # a companion report of this trial (dpp4_source.COMPANIONS): the number is read from ITS abstract
+                    t["source_report_pmid"] = rec["source_report_pmid"]
             if nct and nct in ctgov_results:
                 cs = _cross_source(t, nct, ctgov_results, spec, interv, comp)
                 if cs and (t.get("provenance") != "ctgov_results"
