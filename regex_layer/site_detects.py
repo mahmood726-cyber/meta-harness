@@ -18,6 +18,19 @@ _FOLD_SRC = ("any text _fold() normalises: abstract sentences, endpoint names an
 _PROTOCOL_SRC = "the whole protocol markdown after _fold (whitespace collapsed, lowercased)"
 
 DETECTS: dict = {
+    'source_hierarchy.py:_LABEL_ONLY_KEYWORD': {
+        'detects': "the phrase names an endpoint only by its position in a trial's hierarchy (its 'primary outcome', 'secondary endpoint') and does not say what was measured",
+        'trigger': 'primary|secondary|composite|outcome|end ?point|measure',
+        'text_source': 'one declared outcome keyword from a topic configuration',
+        'lowercased': False,
+    },
+    'source_hierarchy.py:_COMPOSITE_OUTCOME_NAME': {
+        'detects': 'the outcome name is itself a composite of two or more component events, rather than one event',
+        'trigger': 'composite|mace|major|vascular|coronary|or|/',
+        'text_source': 'one declared outcome name from a topic configuration',
+        'lowercased': False,
+    },
+
     # ---- harness/target_endpoint.py ------------------------------------------------------------------------------
     "target_endpoint.py:_NAMED_COMPOSITE_RX": {
         "detects": "the sentence refers to a named trial endpoint -- the primary/secondary outcome (end point, measure, "

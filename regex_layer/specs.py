@@ -126,6 +126,240 @@ ROLES.update({"_DEF_CUE": "conjunct:_ANCHOR_RX", "_ANCHOR_RX": "conjunct:_DEF_CU
 # The test reads each pattern FROM THE SOURCE by AST, so a changed literal gets a new key and fails the ratchet until
 # its plants are restated. kind: "search" (accept = must match, with groups when given) or "split" (accept = parts).
 INLINE_SPECS = {
+    "extract.py:findall:69685124cf":     {
+    "kind": "extractor",
+    "what": "outcome_window_mismatch: a keyword that writes the window as 'day N'",
+    "plants": {
+        "accept": [
+            [
+                "death by day 28",
+                [
+                    "28"
+                ]
+            ],
+            [
+                "mortality by day 90",
+                [
+                    "90"
+                ]
+            ]
+        ],
+        "refuse": [
+            "28-day mortality",
+            "all-cause mortality"
+        ]
+    }
+    },
+    "extract.py:findall:e0fa32946f":     {
+    "kind": "extractor",
+    "what": "outcome_window_mismatch: a day window named in the DECLARED timepoint",
+    "plants": {
+        "accept": [
+            [
+                "30-day or in-hospital",
+                [
+                    "30"
+                ]
+            ],
+            [
+                "28 day mortality",
+                [
+                    "28"
+                ]
+            ]
+        ],
+        "refuse": [
+            "in-hospital",
+            "trial end",
+            "day 28"
+        ]
+    }
+    },
+    "extract.py:findall:e0fa32946f#2":     {
+    "kind": "extractor",
+    "what": "outcome_window_mismatch: a day window named in an outcome's KEYWORDS, so a topic that declares '30-day or in-hospital' but enumerates '28-day mortality' allows 28",
+    "plants": {
+        "accept": [
+            [
+                "28-day mortality",
+                [
+                    "28"
+                ]
+            ],
+            [
+                "30 day mortality",
+                [
+                    "30"
+                ]
+            ]
+        ],
+        "refuse": [
+            "all-cause mortality",
+            "died"
+        ]
+    }
+    },
+    "extract.py:finditer:55df389410":     {
+    "kind": "extractor",
+    "what": "outcome_window_mismatch: the same window written after the outcome, 'mortality at 90 days'",
+    "plants": {
+        "accept": [
+            [
+                "mortality at 90 days did not differ",
+                [
+                    "90"
+                ]
+            ],
+            [
+                "survival at 28 days",
+                [
+                    "28"
+                ]
+            ]
+        ],
+        "refuse": [
+            "mortality at the end of follow-up",
+            "90 days of treatment"
+        ]
+    }
+    },
+    "extract.py:finditer:c53080676d":     {
+    "kind": "extractor",
+    "what": "outcome_window_mismatch: the window a SOURCE attaches before the outcome, '60-day all-cause mortality'",
+    "plants": {
+        "accept": [
+            [
+                "no difference in 60-day all-cause mortality",
+                [
+                    "60"
+                ]
+            ],
+            [
+                "28-day death was similar",
+                [
+                    "28"
+                ]
+            ]
+        ],
+        "refuse": [
+            "60 patients were enrolled",
+            "mortality was 16% vs 18%"
+        ]
+    }
+    },
+    "extract.py:fullmatch:1f205fbc60":     {
+    "kind": "extractor",
+    "what": "outcome_window_mismatch: a keyword that is ONLY a span, '28-30', meaning 28 through 30",
+    "plants": {
+        "accept": [
+            [
+                "28-30",
+                [
+                    "28",
+                    "30"
+                ]
+            ]
+        ],
+        "refuse": [
+            "28-day mortality",
+            "28",
+            "day 28 mortality"
+        ]
+    }
+    },
+    "extract.py:search:7930f7731d":     {
+    "kind": "extractor",
+    "what": "table_role_refusal: the CAPTION of the table a span came from",
+    "plants": {
+        "accept": [
+            [
+                "table 1.: baseline demographic and clinical characteristics of subjects",
+                [
+                    "baseline demographic and clinical characteristics of subjects"
+                ]
+            ],
+            [
+                "table 2: treatment effect on change from baseline to week 26",
+                [
+                    "treatment effect on change from baseline to week 26"
+                ]
+            ]
+        ],
+        "refuse": [
+            "there was no significant difference in 60-day mortality",
+            "17 patients (15.3%) died"
+        ]
+    }
+    },
+    "source_hierarchy.py:_LABEL_ONLY_KEYWORD": {
+    "kind": "search",
+    "what": "a declared keyword that names an endpoint only by its position in the trial's hierarchy ('primary endpoint'), which identifies a different quantity in every trial that uses it and so cannot establish what a harvested effect is about",
+    "plants": {
+        "accept": [
+            [
+                "primary outcome",
+                []
+            ],
+            [
+                "primary endpoint",
+                []
+            ],
+            [
+                "primary end point",
+                []
+            ],
+            [
+                "primary composite outcome",
+                []
+            ],
+            [
+                "the composite endpoint",
+                []
+            ],
+            [
+                "secondary outcome",
+                []
+            ]
+        ],
+        "refuse": [
+            "all-cause mortality",
+            "death from any cause",
+            "3-point major adverse cardiovascular events",
+            "primary endpoint was a composite of death"
+        ]
+    }
+    },
+    "source_hierarchy.py:_COMPOSITE_OUTCOME_NAME": {
+    "kind": "search",
+    "what": "a declared outcome name that is itself a composite of two or more component events, so a label resolving to a composite is the thing being pooled",
+    "plants": {
+        "accept": [
+            [
+                "3-point major adverse cardiovascular events",
+                []
+            ],
+            [
+                "Composite cardiovascular death or hospitalisation for heart failure",
+                []
+            ],
+            [
+                "Major vascular events / MACE",
+                []
+            ],
+            [
+                "Trial-defined primary cardiorenal composite",
+                []
+            ]
+        ],
+        "refuse": [
+            "All-cause mortality",
+            "Recurrent pericarditis",
+            "Hyperkalemia",
+            "Sleep-onset latency"
+        ]
+    }
+    },
+
     "extract.py:split:328973b9f2": {
         "kind": "split", "what": "_sentences: split after a full stop before a capital or '('",
         "plants": {"accept": [("Mortality fell. The HR was 0.8.", ["Mortality fell.", "The HR was 0.8."]),
